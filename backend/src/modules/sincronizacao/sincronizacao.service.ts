@@ -2526,10 +2526,21 @@ export class SincronizacaoService {
     });
 
     const foiCriado = !orcamento;
-    const status =
-      orcamentoAgente.status_orcamento === 'APROVADO'
-        ? OrcamentoStatus.APROVADO
-        : OrcamentoStatus.REJEITADO;
+    const statusErpAprovado =
+      orcamentoAgente.status_orcamento === 'APROVADO';
+    let status: OrcamentoStatus = statusErpAprovado
+      ? OrcamentoStatus.APROVADO
+      : OrcamentoStatus.REJEITADO;
+
+    if (orcamento && statusErpAprovado) {
+      const statusAnterior = orcamento.status;
+      if (
+        statusAnterior === OrcamentoStatus.REJEITADO ||
+        statusAnterior === OrcamentoStatus.CONVERTIDO
+      ) {
+        status = OrcamentoStatus.CONVERTIDO;
+      }
+    }
 
     const crmMedico = orcamentoAgente.crm_medico?.trim() || null;
     const ufcrmMedico =
@@ -2575,17 +2586,14 @@ export class SincronizacaoService {
     if (!orcamento) {
       orcamento = this.orcamentoRepository.create(payload);
     } else {
-      const statusAnterior = orcamento.status;
       const motivoRejeicaoId = orcamento.motivoRejeicaoId;
       const observacaoRejeicao = orcamento.observacaoRejeicao;
       Object.assign(orcamento, payload);
-      if (
-        statusAnterior === OrcamentoStatus.REJEITADO &&
-        status === OrcamentoStatus.APROVADO
-      ) {
+      if (status === OrcamentoStatus.APROVADO) {
         orcamento.motivoRejeicaoId = null;
         orcamento.observacaoRejeicao = null;
       } else {
+        // REJEITADO e CONVERTIDO: preservar motivo/obs (histórico da conversão).
         orcamento.motivoRejeicaoId = motivoRejeicaoId;
         orcamento.observacaoRejeicao = observacaoRejeicao;
       }

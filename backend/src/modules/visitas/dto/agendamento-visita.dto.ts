@@ -32,6 +32,13 @@ export class FindAgendamentosVisitaDto {
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dataFim?: string;
+
+  @ApiPropertyOptional({
+    description: 'Usuário visitador (web). Omitido = próprio usuário (app).',
+  })
+  @IsOptional()
+  @IsUUID()
+  visitadorId?: string;
 }
 
 export class ChecarDataAgendamentoDto {
@@ -41,6 +48,13 @@ export class ChecarDataAgendamentoDto {
     message: 'data deve estar no formato YYYY-MM-DD',
   })
   data: string;
+
+  @ApiPropertyOptional({
+    description: 'Usuário visitador (web). Omitido = próprio usuário (app).',
+  })
+  @IsOptional()
+  @IsUUID()
+  visitadorId?: string;
 }
 
 export class ChecarDataAgendamentoResultadoDto {
@@ -95,6 +109,13 @@ export class CriarAgendamentoVisitaDto {
   @IsString()
   @MaxLength(2000)
   observacao?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Usuário visitador (web). Omitido = próprio usuário (app).',
+  })
+  @IsOptional()
+  @IsUUID()
+  visitadorId?: string;
 }
 
 export class AtualizarAgendamentoVisitaDto {
@@ -124,6 +145,13 @@ export class AtualizarAgendamentoVisitaDto {
   @IsString()
   @MaxLength(2000)
   observacao?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Usuário visitador (web). Omitido = próprio usuário (app).',
+  })
+  @IsOptional()
+  @IsUUID()
+  visitadorId?: string;
 }
 
 export class AgendamentoVisitaItemDto {

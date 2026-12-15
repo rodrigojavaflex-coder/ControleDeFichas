@@ -32,6 +32,8 @@ export interface DashboardKpis {
     quantidadeTotal: number;
   };
   receitaAprovada: DashboardKpiVolume;
+  /** Somente status CONVERTIDO */
+  convertidos: DashboardKpiVolume;
   valorPerdido: DashboardKpiVolume;
 }
 
@@ -44,9 +46,13 @@ export interface DashboardEvolucaoTemporal {
 export interface DashboardVendedorDetalhe {
   nomeVendedor: string | null;
   quantidadeTotal: number;
+  /** APROVADO + CONVERTIDO */
   quantidadeAprovada: number;
+  /** Somente CONVERTIDO */
+  quantidadeConvertida: number;
   quantidadeRejeitada: number;
   valorAprovado: number;
+  valorConvertido: number;
   taxaConversao: number;
 }
 
@@ -60,10 +66,14 @@ export interface DashboardPerformanceVendedor {
 export interface DashboardUnidadePerformanceDetalhe {
   unidade: Unidade;
   quantidadeTotal: number;
+  /** APROVADO + CONVERTIDO */
   quantidadeAprovada: number;
+  /** Somente CONVERTIDO */
+  quantidadeConvertida: number;
   quantidadeRejeitada: number;
   valorTotal: number;
   valorAprovado: number;
+  valorConvertido: number;
   valorRejeitado: number;
   taxaConversao: number;
 }
@@ -77,9 +87,13 @@ export interface DashboardPerformanceUnidade {
 export interface DashboardMedicoPerformanceDetalhe {
   nomeMedico: string | null;
   quantidadeTotal: number;
+  /** APROVADO + CONVERTIDO */
   quantidadeAprovada: number;
+  /** Somente CONVERTIDO */
+  quantidadeConvertida: number;
   quantidadeRejeitada: number;
   valorAprovado: number;
+  valorConvertido: number;
   taxaConversao: number;
 }
 

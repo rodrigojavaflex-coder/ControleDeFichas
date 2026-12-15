@@ -8,10 +8,12 @@ import { QueryFailedError, Repository } from 'typeorm';
 import { Permission } from '../../common/enums/permission.enum';
 import { Unidade } from '../../common/enums/unidade.enum';
 import { rotuloPfCrm } from '../../common/enums/pf-crm.enum';
+import { resolverUnidadeEscopo } from '../../common/utils/unidade-escopo.util';
 import { getUsuarioPermissoes } from '../../common/utils/usuario-permissoes.util';
 import { TipoVisita } from '../tipos-visita/entities/tipo-visita.entity';
 import { Usuario } from '../usuarios/entities/usuario.entity';
 import { AtualizarVisitaDto } from './dto/atualizar-visita.dto';
+import { VisitadorAgendaItemDto } from './dto/agenda-visitas.dto';
 import {
   AgendaAlertasDto,
   AgendamentoVisitaItemDto,
@@ -267,12 +269,157 @@ export class VisitasService {
   }
 
   /**
-   * Agenda do mês (app): visitas e agendamentos do usuário por dia civil em SP.
+   * Visitadores elegíveis para a agenda web (usuário ativo + painel RN-VIS-005).
+   */
+  async listarVisitadoresAgenda(
+    gestorId: string,
+    unidadeFiltro?: string | null,
+  ): Promise<VisitadorAgendaItemDto[]> {
+    const gestor = await this.carregarUsuario(gestorId);
+    this.exigir(gestor, Permission.VISITAS_AGENDA_WEB_READ);
+    const unidade = resolverUnidadeEscopo(gestor, unidadeFiltro ?? null);
+
+    const params: unknown[] = [];
+    let filtroUnidade = '';
+    if (unidade) {
+      params.push(unidade);
+      filtroUnidade = `AND f.unidade = $${params.length}`;
+    }
+
+    const rows = (await this.visitas.query(
+      `
+      SELECT
+        u.id AS "usuarioId",
+        COALESCE(NULLIF(BTRIM(u.nome), ''), u.email) AS nome,
+        f.unidade AS unidade,
+        f."painelContratoRepresentante" AS "painelContrato",
+        f."painelCodigoRepresentante" AS "painelCodigo"
+      FROM usuarios u
+      INNER JOIN funcionarios f ON f.id = u."funcionarioId"
+      WHERE u.ativo = true
+        AND f."painelContratoRepresentante" IS NOT NULL
+        AND f."painelCodigoRepresentante" IS NOT NULL
+        ${filtroUnidade}
+      ORDER BY nome ASC
+      `,
+      params,
+    )) as Array<{
+      usuarioId: string;
+      nome: string;
+      unidade: string | null;
+      painelContrato: number | null;
+      painelCodigo: number | null;
+    }>;
+
+    return rows.map((row) => ({
+      usuarioId: row.usuarioId,
+      nome: row.nome,
+      unidade: row.unidade,
+      painelContrato:
+        row.painelContrato == null ? null : Number(row.painelContrato),
+      painelCodigo: row.painelCodigo == null ? null : Number(row.painelCodigo),
+    }));
+  }
+
+  /**
+   * Busca de médicos na agenda web: somente a unidade do visitador escolhido.
+   */
+  async buscarMedicosAgendaWeb(
+    gestorId: string,
+    visitadorId: string,
+    busca: string,
+    filtroPainel?: string,
+  ): Promise<
+    Array<{ id: string; nome: string; crm: string; uf: string; unidade: string }>
+  > {
+    const gestor = await this.carregarUsuario(gestorId);
+    this.exigir(gestor, Permission.VISITAS_AGENDA_WEB_READ);
+    const visitador = await this.garantirVisitadorNoEscopo(gestor, visitadorId);
+    const unidade = this.unidadeDoUsuario(visitador);
+    const termo = busca.trim().replace(/[%_\\]/g, '');
+    if (termo.length < 2) return [];
+
+    const painel =
+      filtroPainel === 'no_painel' || filtroPainel === 'fora_painel'
+        ? filtroPainel
+        : 'todos';
+    const f = visitador.funcionario;
+    const contrato = f?.painelContratoRepresentante ?? 0;
+    const codigo = f?.painelCodigoRepresentante ?? 0;
+    const painelDisponivel = contrato > 0 && codigo > 0;
+    if (painel !== 'todos' && !painelDisponivel) return [];
+
+    const params: unknown[] = [unidade, `%${termo}%`];
+    let joinPainel = '';
+    let filtroSql = '';
+    if (painelDisponivel && painel !== 'todos') {
+      params.push(contrato, codigo);
+      const contratoIdx = params.length - 1;
+      const codigoIdx = params.length;
+      joinPainel = `
+        LEFT JOIN painel_medicos_representantes pm
+          ON pm.unidade = p.unidade
+         AND pm."contratoRepresentante" = $${contratoIdx}
+         AND pm."codigoRepresentante" = $${codigoIdx}
+         AND BTRIM(pm."crmMedico") = BTRIM(p."numeroCRM"::text)
+         AND UPPER(BTRIM(pm."ufCrmMedico")) = UPPER(BTRIM(p."UFCRM"))
+         AND UPPER(BTRIM(COALESCE(pm.pfcrm, '1')))
+             = UPPER(BTRIM(COALESCE(p.pfcrm, '1')))
+      `;
+      filtroSql =
+        painel === 'no_painel' ? 'AND pm.id IS NOT NULL' : 'AND pm.id IS NULL';
+    }
+
+    const rows = (await this.visitas.query(
+      `
+      SELECT
+        p.id,
+        COALESCE(NULLIF(BTRIM(p.nome), ''), 'Sem nome') AS nome,
+        COALESCE(BTRIM(p."numeroCRM"::text), '') AS crm,
+        COALESCE(UPPER(BTRIM(p."UFCRM")), '') AS uf,
+        p.unidade AS unidade
+      FROM prescritores p
+      ${joinPainel}
+      WHERE p.unidade = $1
+        AND p."numeroCRM" IS NOT NULL
+        AND BTRIM(p."numeroCRM"::text) <> ''
+        AND p."UFCRM" IS NOT NULL
+        AND BTRIM(p."UFCRM") <> ''
+        AND (
+          p.nome ILIKE $2
+          OR p."numeroCRM"::text ILIKE $2
+        )
+        ${filtroSql}
+      ORDER BY p.nome ASC
+      LIMIT 8
+      `,
+      params,
+    )) as Array<{
+      id: string;
+      nome: string;
+      crm: string;
+      uf: string;
+      unidade: string;
+    }>;
+
+    return rows.map((row) => ({
+      id: String(row.id),
+      nome: String(row.nome ?? ''),
+      crm: String(row.crm ?? ''),
+      uf: String(row.uf ?? ''),
+      unidade: String(row.unidade ?? unidade),
+    }));
+  }
+
+  /**
+   * Agenda do mês: visitas e agendamentos por dia civil em SP.
+   * Com visitadorId (web) exige visitas-agenda-web:read; sem ele, agenda do próprio usuário (app).
    */
   async agendaMes(
-    usuarioId: string,
+    atorId: string,
     ano: number,
     mes: number,
+    visitadorId?: string | null,
   ): Promise<{
     ano: number;
     mes: number;
@@ -296,7 +443,14 @@ export class VisitasService {
       agendamentos: AgendamentoVisitaItemDto[];
     }>;
   }> {
-    const usuario = await this.carregarUsuario(usuarioId);
+    const { alvoId } = await this.resolverAlvoAgenda(
+      atorId,
+      visitadorId,
+      Permission.VISITAS_AGENDA_READ,
+      Permission.VISITAS_AGENDA_WEB_READ,
+    );
+    const usuario = await this.carregarUsuario(alvoId);
+    const usuarioId = alvoId;
     const unidade = this.tentarUnidade(usuario);
     const inicio = `${ano}-${String(mes).padStart(2, '0')}-01`;
     const proximoMes = mes === 12 ? 1 : mes + 1;
@@ -451,10 +605,15 @@ export class VisitasService {
   }
 
   async listarAgendamentosPorMedico(
-    usuarioId: string,
+    atorId: string,
     filtro: FindAgendamentosVisitaDto,
   ): Promise<AgendamentoVisitaItemDto[]> {
-    await this.carregarUsuario(usuarioId);
+    const { alvoId } = await this.resolverAlvoAgenda(
+      atorId,
+      filtro.visitadorId,
+      Permission.VISITAS_AGENDA_READ,
+      Permission.VISITAS_AGENDA_WEB_READ,
+    );
     const hoje = this.hojeYmdSp();
     const agoraHora = this.agoraHoraSp();
     const dataInicio = filtro.dataInicio ?? hoje;
@@ -463,7 +622,7 @@ export class VisitasService {
       throw new BadRequestException('Intervalo de datas inválido.');
     }
 
-    const params: unknown[] = [usuarioId, dataInicio, dataFim];
+    const params: unknown[] = [alvoId, dataInicio, dataFim];
     let filtroMedico = '';
     if (filtro.prescritorId) {
       params.push(filtro.prescritorId);
@@ -523,10 +682,17 @@ export class VisitasService {
   }
 
   async checarDataAgendamento(
-    usuarioId: string,
+    atorId: string,
     data: string,
+    visitadorId?: string | null,
   ): Promise<ChecarDataAgendamentoResultadoDto> {
-    const usuario = await this.carregarUsuario(usuarioId);
+    const { alvoId } = await this.resolverAlvoAgenda(
+      atorId,
+      visitadorId,
+      Permission.VISITAS_AGENDA_READ,
+      Permission.VISITAS_AGENDA_WEB_READ,
+    );
+    const usuario = await this.carregarUsuario(alvoId);
     this.validarDataAgendamento(data);
     const unidade = this.tentarUnidade(usuario);
     const [y, m, d] = data.split('-').map(Number);
@@ -629,11 +795,16 @@ export class VisitasService {
   }
 
   async criarAgendamento(
-    usuarioId: string,
+    atorId: string,
     dto: CriarAgendamentoVisitaDto,
   ): Promise<AgendamentoVisitaItemDto> {
-    const usuario = await this.carregarUsuario(usuarioId);
-    this.exigir(usuario, Permission.VISITAS_AGENDA_CREATE);
+    const { alvoId } = await this.resolverAlvoAgenda(
+      atorId,
+      dto.visitadorId,
+      Permission.VISITAS_AGENDA_CREATE,
+      Permission.VISITAS_AGENDA_WEB_CREATE,
+    );
+    const usuario = await this.carregarUsuario(alvoId);
     const unidade = this.unidadeDoUsuario(usuario);
     this.validarDataAgendamento(dto.data);
     const hora = this.normalizarHora(dto.hora);
@@ -645,7 +816,7 @@ export class VisitasService {
 
     const salvo = await this.agendamentos.save(
       this.agendamentos.create({
-        usuarioId,
+        usuarioId: alvoId,
         prescritorId: dto.prescritorId,
         unidade,
         data: dto.data,
@@ -657,14 +828,18 @@ export class VisitasService {
   }
 
   async atualizarAgendamento(
-    usuarioId: string,
+    atorId: string,
     id: string,
     dto: AtualizarAgendamentoVisitaDto,
   ): Promise<AgendamentoVisitaItemDto> {
-    const usuario = await this.carregarUsuario(usuarioId);
-    this.exigir(usuario, Permission.VISITAS_AGENDA_UPDATE);
+    const { alvoId } = await this.resolverAlvoAgenda(
+      atorId,
+      dto.visitadorId,
+      Permission.VISITAS_AGENDA_UPDATE,
+      Permission.VISITAS_AGENDA_WEB_UPDATE,
+    );
     const atual = await this.buscarAgendamento(id);
-    if (atual.usuarioId !== usuarioId) {
+    if (atual.usuarioId !== alvoId) {
       throw new BadRequestException('Você não pode alterar este agendamento.');
     }
 
@@ -688,11 +863,19 @@ export class VisitasService {
     return this.buscarAgendamentoItem(id);
   }
 
-  async excluirAgendamento(usuarioId: string, id: string): Promise<void> {
-    const usuario = await this.carregarUsuario(usuarioId);
-    this.exigir(usuario, Permission.VISITAS_AGENDA_DELETE);
+  async excluirAgendamento(
+    atorId: string,
+    id: string,
+    visitadorId?: string | null,
+  ): Promise<void> {
+    const { alvoId } = await this.resolverAlvoAgenda(
+      atorId,
+      visitadorId,
+      Permission.VISITAS_AGENDA_DELETE,
+      Permission.VISITAS_AGENDA_WEB_DELETE,
+    );
     const atual = await this.buscarAgendamento(id);
-    if (atual.usuarioId !== usuarioId) {
+    if (atual.usuarioId !== alvoId) {
       throw new BadRequestException('Você não pode excluir este agendamento.');
     }
     await this.agendamentos.remove(atual);
@@ -752,7 +935,7 @@ export class VisitasService {
               AND UPPER(BTRIM(COALESCE(o."ufcrmMedico", ''))) = $3
               AND o."dataOrcamento" >= $4::date
               AND o."dataOrcamento" < $5::date
-              AND o.status IN ('APROVADO', 'REJEITADO')
+              AND o.status IN ('APROVADO', 'CONVERTIDO', 'REJEITADO')
             ORDER BY o."dataOrcamento" DESC, o."nrOrcamento" DESC
             LIMIT 200
             `,
@@ -763,7 +946,9 @@ export class VisitasService {
 
     const hojeSp = this.hojeSaoPaulo();
     const aprovadosRows = (orcamentos as Array<Record<string, unknown>>).filter(
-      (o) => o.status === OrcamentoStatus.APROVADO,
+      (o) =>
+        o.status === OrcamentoStatus.APROVADO ||
+        o.status === OrcamentoStatus.CONVERTIDO,
     );
     const rejeitadosRows = (orcamentos as Array<Record<string, unknown>>).filter(
       (o) => o.status === OrcamentoStatus.REJEITADO,
@@ -1312,9 +1497,68 @@ export class VisitasService {
     }
   }
 
+  /**
+   * Resolve o usuário-alvo da agenda: visitador (web) ou o próprio ator (app).
+   */
+  private async resolverAlvoAgenda(
+    atorId: string,
+    visitadorId: string | null | undefined,
+    permApp: Permission,
+    permWeb: Permission,
+  ): Promise<{ ator: Usuario; alvoId: string }> {
+    const ator = await this.carregarUsuario(atorId);
+    const perms = getUsuarioPermissoes(ator);
+    const visitador = visitadorId?.trim() || '';
+    if (visitador) {
+      if (!perms.includes(permWeb)) {
+        throw new BadRequestException(
+          'Você não tem permissão para gerir a agenda deste visitador.',
+        );
+      }
+      await this.garantirVisitadorNoEscopo(ator, visitador);
+      return { ator, alvoId: visitador };
+    }
+    if (!perms.includes(permApp)) {
+      throw new BadRequestException(
+        'Você não tem permissão para executar esta ação.',
+      );
+    }
+    return { ator, alvoId: atorId };
+  }
+
+  private async garantirVisitadorNoEscopo(
+    gestor: Usuario,
+    visitadorId: string,
+  ): Promise<Usuario> {
+    const visitador = await this.carregarUsuario(visitadorId);
+    const f = visitador.funcionario;
+    if (
+      !f ||
+      f.painelContratoRepresentante == null ||
+      f.painelCodigoRepresentante == null
+    ) {
+      throw new BadRequestException(
+        'Visitador inválido: é necessário funcionário com código de painel.',
+      );
+    }
+    const escopo = resolverUnidadeEscopo(gestor, null);
+    const unidadeVisitador = this.tentarUnidade(visitador);
+    if (escopo && unidadeVisitador && escopo !== unidadeVisitador) {
+      throw new BadRequestException(
+        'Visitador fora do escopo de unidade do usuário.',
+      );
+    }
+    if (escopo && !unidadeVisitador) {
+      throw new BadRequestException(
+        'Visitador sem unidade definida para o escopo.',
+      );
+    }
+    return visitador;
+  }
+
   private garantirLeitura(usuario: Usuario, visita: Visita): void {
+    const permissoes = getUsuarioPermissoes(usuario);
     if (visita.usuarioId === usuario.id) {
-      const permissoes = getUsuarioPermissoes(usuario);
       if (
         permissoes.includes(Permission.VISITAS_READ) ||
         permissoes.includes(Permission.VISITAS_AGENDA_READ)
@@ -1324,7 +1568,13 @@ export class VisitasService {
       throw new BadRequestException('Você não tem acesso a esta visita.');
     }
     if (
-      getUsuarioPermissoes(usuario).includes(Permission.VISITAS_GERIR) &&
+      permissoes.includes(Permission.VISITAS_AGENDA_WEB_READ) &&
+      this.naUnidade(usuario, visita.unidade)
+    ) {
+      return;
+    }
+    if (
+      permissoes.includes(Permission.VISITAS_GERIR) &&
       this.naUnidade(usuario, visita.unidade)
     ) {
       return;
@@ -1770,7 +2020,7 @@ export class VisitasService {
       nrOrcamento: String(row.nrOrcamento ?? ''),
       dataOrcamento: String(row.dataOrcamento ?? '').slice(0, 10),
       valor: Number(row.valor ?? 0),
-      status: row.status as 'APROVADO' | 'REJEITADO',
+      status: row.status as 'APROVADO' | 'CONVERTIDO' | 'REJEITADO',
     };
   }
 

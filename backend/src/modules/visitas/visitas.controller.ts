@@ -30,6 +30,7 @@ import { VisitasService } from './visitas.service';
 import {
   AgendaVisitasMesDto,
   FindAgendaVisitasDto,
+  VisitadorAgendaItemDto,
 } from './dto/agenda-visitas.dto';
 import {
   AgendaAlertasDto,
@@ -146,25 +147,81 @@ export class VisitasController {
     return this.service.agendaAlertas(req.user.id);
   }
 
-  @Get('agenda')
-  @Permissions(Permission.VISITAS_AGENDA_READ)
+  @Get('agenda/visitadores')
+  @Permissions(Permission.VISITAS_AGENDA_WEB_READ)
   @ApiOperation({
     summary:
-      'Calendário do mês: visitas e agendamentos do usuário por dia (America/Sao_Paulo)',
+      'Visitadores elegíveis (usuário ativo + painel representante) para a agenda web',
+  })
+  @ApiQuery({ name: 'unidade', required: false })
+  @ApiResponse({ status: 200, type: [VisitadorAgendaItemDto] })
+  listarVisitadores(
+    @Req() req: ReqUsuario,
+    @Query('unidade') unidade?: string,
+  ): Promise<VisitadorAgendaItemDto[]> {
+    return this.service.listarVisitadoresAgenda(req.user.id, unidade);
+  }
+
+  @Get('agenda/medicos')
+  @Permissions(Permission.VISITAS_AGENDA_WEB_READ)
+  @ApiOperation({
+    summary:
+      'Buscar médicos da unidade do visitador (agenda web; filtro de painel do visitador)',
+  })
+  @ApiQuery({ name: 'visitadorId', required: true })
+  @ApiQuery({ name: 'busca', required: false })
+  @ApiQuery({
+    name: 'filtroPainel',
+    required: false,
+    enum: ['todos', 'no_painel', 'fora_painel'],
+  })
+  @ApiResponse({ status: 200 })
+  medicosAgenda(
+    @Req() req: ReqUsuario,
+    @Query('visitadorId') visitadorId: string,
+    @Query('busca') busca?: string,
+    @Query('filtroPainel') filtroPainel?: string,
+  ): Promise<
+    Array<{ id: string; nome: string; crm: string; uf: string; unidade: string }>
+  > {
+    return this.service.buscarMedicosAgendaWeb(
+      req.user.id,
+      visitadorId,
+      busca ?? '',
+      filtroPainel,
+    );
+  }
+
+  @Get('agenda')
+  @Permissions(
+    Permission.VISITAS_AGENDA_READ,
+    Permission.VISITAS_AGENDA_WEB_READ,
+  )
+  @ApiOperation({
+    summary:
+      'Calendário do mês: visitas e agendamentos por dia (America/Sao_Paulo). Com visitadorId = web.',
   })
   @ApiResponse({ status: 200, type: AgendaVisitasMesDto })
   agenda(
     @Req() req: ReqUsuario,
     @Query() query: FindAgendaVisitasDto,
   ): Promise<AgendaVisitasMesDto> {
-    return this.service.agendaMes(req.user.id, query.ano, query.mes);
+    return this.service.agendaMes(
+      req.user.id,
+      query.ano,
+      query.mes,
+      query.visitadorId,
+    );
   }
 
   @Get('agendamentos')
-  @Permissions(Permission.VISITAS_AGENDA_READ)
+  @Permissions(
+    Permission.VISITAS_AGENDA_READ,
+    Permission.VISITAS_AGENDA_WEB_READ,
+  )
   @ApiOperation({
     summary:
-      'Listar próximos agendamentos do usuário (filtro opcional por médico)',
+      'Listar próximos agendamentos (filtro opcional por médico; visitadorId na web)',
   })
   @ApiResponse({ status: 200, type: [AgendamentoVisitaItemDto] })
   listarAgendamentos(
@@ -178,6 +235,8 @@ export class VisitasController {
   @Permissions(
     Permission.VISITAS_AGENDA_READ,
     Permission.VISITAS_AGENDA_CREATE,
+    Permission.VISITAS_AGENDA_WEB_READ,
+    Permission.VISITAS_AGENDA_WEB_CREATE,
   )
   @ApiOperation({
     summary:
@@ -188,11 +247,18 @@ export class VisitasController {
     @Req() req: ReqUsuario,
     @Query() query: ChecarDataAgendamentoDto,
   ): Promise<ChecarDataAgendamentoResultadoDto> {
-    return this.service.checarDataAgendamento(req.user.id, query.data);
+    return this.service.checarDataAgendamento(
+      req.user.id,
+      query.data,
+      query.visitadorId,
+    );
   }
 
   @Post('agendamentos')
-  @Permissions(Permission.VISITAS_AGENDA_CREATE)
+  @Permissions(
+    Permission.VISITAS_AGENDA_CREATE,
+    Permission.VISITAS_AGENDA_WEB_CREATE,
+  )
   @ApiOperation({ summary: 'Criar agendamento de visita no calendário' })
   @ApiResponse({ status: 201, type: AgendamentoVisitaItemDto })
   criarAgendamento(
@@ -203,7 +269,10 @@ export class VisitasController {
   }
 
   @Patch('agendamentos/:id')
-  @Permissions(Permission.VISITAS_AGENDA_UPDATE)
+  @Permissions(
+    Permission.VISITAS_AGENDA_UPDATE,
+    Permission.VISITAS_AGENDA_WEB_UPDATE,
+  )
   @ApiOperation({ summary: 'Alterar agendamento de visita' })
   @ApiResponse({ status: 200, type: AgendamentoVisitaItemDto })
   atualizarAgendamento(
@@ -215,14 +284,19 @@ export class VisitasController {
   }
 
   @Delete('agendamentos/:id')
-  @Permissions(Permission.VISITAS_AGENDA_DELETE)
+  @Permissions(
+    Permission.VISITAS_AGENDA_DELETE,
+    Permission.VISITAS_AGENDA_WEB_DELETE,
+  )
   @ApiOperation({ summary: 'Excluir agendamento de visita' })
+  @ApiQuery({ name: 'visitadorId', required: false })
   @ApiResponse({ status: 200 })
   excluirAgendamento(
     @Req() req: ReqUsuario,
     @Param('id', ParseUUIDPipe) id: string,
+    @Query('visitadorId') visitadorId?: string,
   ): Promise<void> {
-    return this.service.excluirAgendamento(req.user.id, id);
+    return this.service.excluirAgendamento(req.user.id, id, visitadorId);
   }
 
   @Get(':id/painel')
@@ -230,6 +304,7 @@ export class VisitasController {
     Permission.VISITAS_READ,
     Permission.VISITAS_GERIR,
     Permission.VISITAS_AGENDA_READ,
+    Permission.VISITAS_AGENDA_WEB_READ,
   )
   @ApiOperation({
     summary:
@@ -254,6 +329,7 @@ export class VisitasController {
     Permission.VISITAS_READ,
     Permission.VISITAS_GERIR,
     Permission.VISITAS_AGENDA_READ,
+    Permission.VISITAS_AGENDA_WEB_READ,
   )
   @ApiOperation({ summary: 'Detalhe da visita' })
   @ApiResponse({ status: 200 })

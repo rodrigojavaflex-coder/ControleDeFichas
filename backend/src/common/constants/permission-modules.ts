@@ -91,6 +91,7 @@ export const PERMISSION_MODULE_CONFIG: PermissionModuleConfig[] = [
       'Visitas Médicas — Cores dos dias',
       'Visitas Médicas — Visitas (app)',
       'Visitas Médicas — Agenda (app)',
+      'Visitas Médicas — Agenda (web)',
       'Visitas Médicas — Pendências (app)',
       'Visitas Médicas — Pendências (web)',
       'Visitas Médicas — Tipos de pendência',

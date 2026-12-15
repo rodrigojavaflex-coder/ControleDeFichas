@@ -142,6 +142,7 @@ const PERMS = {
   tiposVisita: [Permission.TIPOS_VISITA_READ],
   visitaCoresDias: [Permission.VISITA_COR_DIAS_READ],
   pendenciasWeb: [Permission.PENDENCIAS_WEB_READ],
+  visitasAgendaWeb: [Permission.VISITAS_AGENDA_WEB_READ],
   tiposPendencia: [Permission.TIPOS_PENDENCIA_READ],
   comercialAcompanhamento: [Permission.COMERCIAL_ACOMPANHAMENTO_READ],
   comercialAnalise: [Permission.COMERCIAL_ANALISE_READ],
@@ -617,6 +618,15 @@ export const routes: Routes = [
       ),
     canActivate: guarded,
     data: { permissions: [...PERMS.visitaCoresDias] },
+  },
+  {
+    path: 'visita-medica/agenda',
+    loadComponent: () =>
+      import('./components/visitacao/visitas-agenda-page').then(
+        (m) => m.VisitasAgendaPage,
+      ),
+    canActivate: guarded,
+    data: { permissions: [...PERMS.visitasAgendaWeb] },
   },
   {
     path: 'visita-medica/pendencias',

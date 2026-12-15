@@ -16,7 +16,10 @@ import {
   PaginatedResponseDto,
   PaginationMetaDto,
 } from '../../common/dto/paginated-response.dto';
-import { OrcamentoStatus } from '../../common/enums/orcamento-status.enum';
+import {
+  OrcamentoStatus,
+  ORCAMENTO_STATUS_APROVADOS,
+} from '../../common/enums/orcamento-status.enum';
 import { Permission } from '../../common/enums/permission.enum';
 import { Usuario } from '../usuarios/entities/usuario.entity';
 import {
@@ -70,7 +73,9 @@ export class OrcamentosService {
     const page = dto.page ?? 1;
     const limit = dto.limit ?? 10;
     const statusList = this.resolverStatusLista(dto.status, usuario);
-    const incluiRejeitados = statusList.includes(OrcamentoStatus.REJEITADO);
+    const incluiFiltroMotivo =
+      statusList.includes(OrcamentoStatus.REJEITADO) ||
+      statusList.includes(OrcamentoStatus.CONVERTIDO);
 
     const escopo = resolverEscopoListaFechamentoPorUsuario(
       usuario,
@@ -122,7 +127,7 @@ export class OrcamentosService {
       });
     }
 
-    if (incluiRejeitados) {
+    if (incluiFiltroMotivo) {
       const motivoIds = [
         ...new Set(
           (dto.motivoRejeicaoIds?.length
@@ -235,7 +240,7 @@ export class OrcamentosService {
       .select(LABEL_MEDICO, 'nome')
       .addSelect('COUNT(*)', 'total')
       .addSelect(
-        `SUM(CASE WHEN o.status = :aprovado THEN 1 ELSE 0 END)`,
+        `SUM(CASE WHEN o.status IN (:...statusAprovados) THEN 1 ELSE 0 END)`,
         'aprovados',
       )
       .addSelect(
@@ -245,7 +250,7 @@ export class OrcamentosService {
       .where(`${EXPR_NOME_MEDICO} IS NOT NULL`)
       .andWhere(`TRIM(${EXPR_NOME_MEDICO}) <> ''`)
       .andWhere('o.status IN (:...statusList)', { statusList })
-      .setParameter('aprovado', OrcamentoStatus.APROVADO)
+      .setParameter('statusAprovados', [...ORCAMENTO_STATUS_APROVADOS])
       .setParameter('rejeitado', OrcamentoStatus.REJEITADO)
       .groupBy(LABEL_MEDICO)
       .orderBy('nome', 'ASC')
@@ -328,7 +333,16 @@ export class OrcamentosService {
           'Acesso negado. Permissão necessária: orcamento-aprovado:read',
         );
       }
-      return [OrcamentoStatus.APROVADO];
+      return [...ORCAMENTO_STATUS_APROVADOS];
+    }
+
+    if (filtro === 'CONVERTIDO') {
+      if (!podeAprovados) {
+        throw new ForbiddenException(
+          'Acesso negado. Permissão necessária: orcamento-aprovado:read',
+        );
+      }
+      return [OrcamentoStatus.CONVERTIDO];
     }
 
     if (filtro === 'REJEITADO') {
@@ -346,7 +360,11 @@ export class OrcamentosService {
       );
     }
 
-    return [OrcamentoStatus.APROVADO, OrcamentoStatus.REJEITADO];
+    return [
+      OrcamentoStatus.APROVADO,
+      OrcamentoStatus.CONVERTIDO,
+      OrcamentoStatus.REJEITADO,
+    ];
   }
 
   async atualizarRejeitadosEmMassa(

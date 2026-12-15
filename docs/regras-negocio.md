@@ -201,14 +201,15 @@
 
 ### RN-ORC-001 — Orçamentos (listagem)
 
-- Tela **`/orcamentos`** lista orçamentos **aprovados** e/ou **rejeitados**, conforme permissões e filtro de tipo.
+- Tela **`/orcamentos`** lista orçamentos **aprovados**, **convertidos** e/ou **rejeitados**, conforme permissões e filtro de tipo.
 - Rota legada **`/orcamentos/rejeitados`** redireciona para **`/orcamentos`**.
-- API: **`GET /orcamentos`** com `status=APROVADO|REJEITADO|TODOS` (padrão conforme permissões do usuário).
+- API: **`GET /orcamentos`** com `status=APROVADO|CONVERTIDO|REJEITADO|TODOS` (padrão conforme permissões do usuário). **`APROVADO`** na query retorna **`APROVADO` + `CONVERTIDO`**.
 - Escopo por unidade conforme **RN-007** (`usuario.unidade`; usuário **sem vínculo** vê todas; filtro de unidade na query respeita o escopo).
 - Com unidade vinculada, o filtro é aplicado automaticamente, o campo fica desabilitado e a unidade aparece nos chips de filtros aplicados (como na lista de vendas).
 - **Filtro padrão de data** ao abrir a tela: **segunda-feira** → orçamentos com `dataOrcamento` **maior que** D-2; **demais dias** → **maior que** D-1 (data local do navegador).
-- Usuário com **ambas** permissões de leitura vê abas/filtro **Todos | Aprovados | Rejeitados**; com apenas uma, o tipo fica fixo.
-- Permissões de leitura: **`orcamento-rejeitado:read`** (rejeitados) e **`orcamento-aprovado:read`** (aprovados).
+- Usuário com **ambas** permissões de leitura vê abas/filtro **Todos | Aprovados | Convertidos | Rejeitados**; só **`orcamento-aprovado:read`** vê **Aprovados | Convertidos**; só rejeitado, tipo fixo em rejeitados.
+- **Convertido** usa a mesma permissão de aprovados (**`orcamento-aprovado:read`**). Em KPIs/% aprovação, convertidos **contam como aprovados**. Rejeitados de visitação/comercial continuam só `status = REJEITADO`.
+- Permissões de leitura: **`orcamento-rejeitado:read`** (rejeitados) e **`orcamento-aprovado:read`** (aprovados e convertidos).
 - Coluna **Valor** e totais monetários na listagem/relatório exigem **`orcamento:view-valores`** — a API mascara `precoCobrado`, `precoVenda` e `descontoFormula` (zero) quando o usuário não possui a permissão.
 - **Filtro por valor** (opcional, independente): query params **`valorMaiorIgual`** (`precoVenda >=`) e **`valorMenorIgual`** (`precoVenda <=`); campos vazios = sem filtro; podem ser combinados em faixa. Valores devem ser **>= 0**; se ambos forem informados e `valorMaiorIgual > valorMenorIgual`, a API retorna erro de negócio. Exige **`orcamento:view-valores`** (UI não exibe os campos sem a permissão; API retorna **403** se os params forem enviados sem ela). Os mesmos filtros aplicam-se à impressão/exportação da listagem.
 - **Filtro de motivo registrado** (rejeitados): multi-seleção com checkboxes (**Sem motivo** + motivos ativos). Query: **`motivoRejeicaoIds`** (UUIDs) e, se “Sem motivo” estiver marcado, **`comMotivo=false`** (OR: id nos selecionados **ou** sem motivo). Vazio = todos.
@@ -229,11 +230,12 @@
 - Exclusão bloqueada se o motivo já estiver vinculado a orçamentos — usar inativação.
 - Permissões: **`orcamento-motivo:create|read|update|delete`**.
 
-### RN-ORC-004 — Sincronização e motivo de rejeição
+### RN-ORC-004 — Sincronização, motivo de rejeição e status Convertido
 
-- Na sincronização incremental de orçamentos (`processarOrcamento`), o upsert **preserva** `motivoRejeicaoId` e `observacaoRejeicao` enquanto o registro permanece **REJEITADO** (ou muda de APROVADO para REJEITADO).
+- O ERP só envia **`APROVADO` | `REJEITADO`** (`QTAPROV`). O status local **`CONVERTIDO`** é derivado na sync: registro que já era **`REJEITADO`** ou **`CONVERTIDO`** no PostgreSQL e o ERP manda aprovado → grava **`CONVERTIDO`**. Quem já era **`APROVADO`** e permanece aprovado no ERP continua **`APROVADO`**. Sem backfill: só a partir da implantação da regra.
+- Ida e volta: **`CONVERTIDO` → `REJEITADO` → aprovado no ERP** → permanece **`CONVERTIDO`**.
+- Na sincronização incremental (`processarOrcamento`), o upsert **preserva** `motivoRejeicaoId` e `observacaoRejeicao` em **`REJEITADO`** e **`CONVERTIDO`** (histórico da conversão; **não** limpar ao converter).
 - **Princípios ativos:** `orcamentos.principiosAtivos` (texto, nulo). O agente agrega, por fórmula (`cdfil + nrorc + serieo`), os componentes `FC15110` com **`TPCMP = 'C'`** (domínio do ERP; `'A'` não existe nessa tabela), nome preferencial `FC15110.DESCR` com fallback `FC03000` (`descr` / `descrprd`), em subquery escalar no `SELECT` (`LIST DISTINCT`, separados por vírgula, até 4000 caracteres). Match de série por **`TRIM` textual** (há `SERIEO` letra; `CAST … INTEGER` gera -413 e aborta a sync). `FROM`, `JOIN` e `WHERE` da fórmula não mudam — uma linha de `FC15100` continua um orçamento. Vale para a sync geral, o botão **Atualizar orçamentos** e a busca por período (`POST /sincronizacao/orcamentos/importar`). Orçamento já gravado só recebe o texto quando entrar de novo num desses fluxos.
-- Se o status mudar de **REJEITADO** para **APROVADO**, `motivoRejeicaoId` e `observacaoRejeicao` são **limpos** (`null`).
 - **Rejeição / “exclusão de fórmula” no orçamento (FC15100 permanece):** o ERP atualiza **`QTAPROV = 0`** (status **REJEITADO**) e **`dtmodificacao`**. A sync incremental já reflete isso no PostgreSQL. Validado (ex.: req. **97875**, fórmula **9**, filial **2**).
 - **Exclusão física do orçamento no ERP:** ver **RN-ORC-008** (purge via `FC01M20` / módulo **ORCAMENTO**).
 
@@ -282,7 +284,9 @@
 
 ### RN-ORC-006 — Painel de indicadores (dashboard)
 
-- Tela **`/orcamentos/dashboard`** consolida KPIs e gráficos analíticos sobre **todos** os orçamentos (`APROVADO` e `REJEITADO`), respeitando filtros globais.
+- Tela **`/orcamentos/dashboard`** consolida KPIs e gráficos analíticos sobre **todos** os orçamentos (`APROVADO`, `CONVERTIDO` e `REJEITADO`), respeitando filtros globais.
+- **Aprovados** (KPI e colunas de performance) e **Taxa / % Aprovação** = `APROVADO` + `CONVERTIDO`. Card e coluna **Convertidos** = somente `CONVERTIDO` (detalhe dentro dos aprovados).
+- Labels de UI: **Taxa de aprovação** / **% Aprovação** (não “conversão”, para não confundir com Convertidos).
 - Permissão exclusiva: **`orcamento-dashboard:read`** (independente de `orcamento-rejeitado:read`).
 - Visualização de valores monetários no painel exige a permissão **`orcamento-dashboard:view-valores`**.
 - Sem a permissão de valores, o painel deve exibir apenas **quantidades** e **percentuais**, ocultando campos monetários.
@@ -385,7 +389,7 @@
 - Tela web **Visitas Médicas → Pendências** (`/visita-medica/pendencias`). Permissões próprias: **`pendencias-web:read`** abre a lista; **`pendencias-web:update`** resolve ou reabre. Em Perfis ficam cards de **Pendências (app)**, **Pendências (web)** e **Tipos de pendência**. Atribuição **manual**. Fluxo: **ABERTA** ou **REABERTA** → **Resolver** (descrição obrigatória do que foi feito) → **RESOLVIDA**, que aparece no app de quem registrou; o visitador **conclui** → **CONCLUIDA**; **Reabrir** (de resolvida ou concluída, com motivo obrigatório) → **REABERTA**. Qualquer usuário com `pendencias-web:update` resolve; a coluna **Responsável** (do tipo) é só referência. Cada mudança grava histórico (`solicitacao_historicos`: data, usuário, situação e descrição), visível no botão **Histórico**. Filtro de unidade segue o padrão do sistema: usuário com unidade vê só a própria e o select fica travado; sem unidade, escolhe uma ou **Todas**. Situação: Abertas, Resolvidas, Concluídas, Reabertas ou Todas, mais busca por médico, visitador ou texto. Confirmação, histórico e sucesso em modal `nao-clicavel`. Não usa as permissões do aplicativo.
 - Troca de médico, tipo e textos (`PATCH /visitas/:id`) exigem `visitas:update` na própria visita, ou `visitas:gerir` na unidade da visita. O médico novo precisa ser prescritor da **mesma unidade da visita**, com CRM e UF. **Trocar médico** fica no card do médico (botão sólido, fora da barra), com `visitas:update` ou `visitas:gerir`. O save grava a FK nova (a relação carregada não pode sobrescrever). A mensagem usa o **médico selecionado**. A lista de destino **não** exige `podeIniciar`. Filtros **Todos / No painel / Fora**, busca no servidor e **Carregar mais**. Após confirmar a troca: loading → alerta de sucesso → **recarrega** a visita (`navigateRoot`). Título de visita encerrada: **Consulta da visita**. Fotos: toque amplia (overlay `nao-clicavel`).
 - Exclusão é **física**: apaga as mídias (`visitas_midias`) e a linha em `visitas` (sem `excluidoEm`). Exige `visitas:delete` na própria visita, ou `visitas:gerir` na unidade. Confirmação no app: **Deseja Remover a visita atual?**.
-- Permissões novas só no catálogo (`visitas:read`, `create`, `update`, `delete`, `gerir`, `audit`, `visitas-agenda:read|create|update|delete`, `pendencias:read`, `pendencias:create`, `pendencias-web:read`, `pendencias-web:update`, `tipos-pendencia:read|create|update|delete|audit`). Atribuição **manual** em Perfis. O histórico do registro usa `visitas:audit`. Agenda/calendário: **RN-CAMPO-004**.
+- Permissões novas só no catálogo (`visitas:read`, `create`, `update`, `delete`, `gerir`, `audit`, `visitas-agenda:read|create|update|delete`, `visitas-agenda-web:read|create|update|delete`, `pendencias:read`, `pendencias:create`, `pendencias-web:read`, `pendencias-web:update`, `tipos-pendencia:read|create|update|delete|audit`). Atribuição **manual** em Perfis. O histórico do registro usa `visitas:audit`. Agenda/calendário: **RN-CAMPO-004** (app) e **RN-CAMPO-005** (web).
 
 ### RN-CAMPO-004 — Agenda / calendário de visitas (app)
 
@@ -394,6 +398,13 @@
 - Ao **encerrar visita**, se o usuário tiver **`visitas-agenda:create`**, o alerta de sucesso oferece **Agendar próxima** (abre a agenda com o médico da visita). Ao salvar agendamento em sábado (exceto se `sabadoDiaUtil`), domingo ou feriado da unidade, o app **avisa** e pede confirmação (não bloqueia).
 - Telas separadas: **`/visitas/agenda/agendar`** (`create` ou `update`) — formulário com **médico**, **data** (`input type="date"`), **hora** numérica `HH:mm` e observação; feriado/fim de semana avisados sob a data (feriado em **vermelho**). Clique em agendamento (calendário ou consultar) abre a mesma tela com dados carregados (`PATCH` se `update`). **`/visitas/agenda/consultar`** (`read`) carrega os **próximos** agendamentos ao abrir; filtro opcional por médico. Rodapé da agenda: Agendar / Consultar / Voltar. Visita abre **modal** de consulta. **Excluir** se **`visitas-agenda:delete`**.
 - Notificações no card do usuário (home/menu), no lugar de Perfis/Status: bloco **fechado por padrão**; toque no **avatar** abre/fecha. **`GET /visitas/agenda/alertas`** → `{ pendenciasAbertas, pendenciasAConcluir, agendamentosProximos, total }`. **Visitas** (agendamentos da semana) = agendamentos **ainda futuros** de agora até o **próximo domingo** (semana corrente; se hoje=domingo, só o próprio dia; exclui data/hora já passados em `America/Sao_Paulo`); **Pendências abertas** = `ABERTA`; **Resolvidas (aguardando validação)** = `RESOLVIDA`. Badge do avatar = `total`. Toque em **Visitas** (agendamentos da semana) abre **Consultar agendamentos** (`/visitas/agenda/consultar`); toque em pendências abre a lista com o filtro correspondente.
+
+### RN-CAMPO-005 — Agenda de visitas (web)
+
+- Tela **`/visita-medica/agenda`** (menu **Visitas Médicas → Agenda de visitas**). Grupo de catálogo **Visitas Médicas — Agenda (web)**. Permissões **`visitas-agenda-web:read|create|update|delete`** (atribuição **manual** em Perfis). Rota com `authGuard` + `permissionGuard` e `data.permissions` alinhado ao menu.
+- **Visitador** = usuário **ativo** com **funcionário** vinculado que tenha **`painelContratoRepresentante` + `painelCodigoRepresentante`** (mesmo universo do painel Representante / RN-VIS-005). Lista: **`GET /visitas/agenda/visitadores`**. Escopo de unidade aplicado **só no backend** (`usuario.unidade`): com vínculo, só visitadores da própria unidade; sem vínculo, todos. A tela **não** exibe seletor nem rótulo de unidade.
+- Calendário do mês do visitador selecionado: **`GET /visitas/agenda?ano=&mes=&visitadorId=`** (mesma estrutura da agenda do app: visitas + agendamentos + feriados + `sabadoDiaUtil`). CRUD no calendário do visitador: body/query com **`visitadorId`** em **`POST/PATCH/DELETE /visitas/agendamentos`** e checagem **`GET /visitas/agendamentos/checar-data?data=&visitadorId=`**. Busca de médico no agendamento: **`GET /visitas/agenda/medicos?visitadorId=&busca=&filtroPainel=`**, restrita à **unidade do funcionário do visitador selecionado**. A UF exibida (MG, GO, BA) é a do CRM, não a unidade da loja. **Todos da unidade** lista a unidade inteira; **No painel** / **Fora do painel** recortam o painel desse visitador.
+- UI: seletor de visitador, grade mensal (chips verdes/vermelhos/rosa), detalhe do dia, modal **`nao-clicavel`** para criar/editar/excluir agendamento e consultar visita. A consulta da visita mostra descrição, pendência, material, duração, localização do início e mídias. **Trocar médico** exige `visitas:update` ou `visitas:gerir`. **Excluir** a visita exige `visitas:delete` ou `visitas:gerir`: lixeira no card do dia (mesmo padrão do agendamento) e botão no rodapé da consulta, ambos com modal de confirmação. Feedback só em modal (`ErrorModalService`). Tema claro/escuro via tokens.
 
 ### RN-CAMPO-003 — Mídias da visita
 

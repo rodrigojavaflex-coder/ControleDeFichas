@@ -204,7 +204,10 @@ export class OrcamentosService {
     if (filters.dataFinal) {
       params = params.set('dataFinal', filters.dataFinal);
     }
-    appendArray('unidades', filters.unidades);
+    // CSV (mesmo padrão de comercial-analise) evita perda de enum com acento em query repetida
+    if (filters.unidades && filters.unidades.length > 0) {
+      params = params.set('unidades', filters.unidades.join(','));
+    }
     appendArray('nomesVendedor', filters.nomesVendedor);
     appendArray('nomesMedico', filters.nomesMedico);
     appendArray('status', filters.status);

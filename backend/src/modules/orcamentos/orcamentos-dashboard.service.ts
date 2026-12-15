@@ -13,7 +13,11 @@ import {
   OrcamentosDashboardIndicadoresDto,
   OrcamentosDashboardOpcoesFiltroDto,
 } from './dto/orcamentos-dashboard-response.dto';
-import { OrcamentoStatus } from '../../common/enums/orcamento-status.enum';
+import {
+  OrcamentoStatus,
+  ORCAMENTO_STATUS_APROVADOS,
+  expandOrcamentoStatusFiltroAprovado,
+} from '../../common/enums/orcamento-status.enum';
 import { Unidade } from '../../common/enums/unidade.enum';
 import { Usuario } from '../usuarios/entities/usuario.entity';
 import { unidadeEscopoUsuarioFolha } from '../folha/utils/folha-unidade-scope.util';
@@ -83,7 +87,7 @@ export class OrcamentosDashboardService {
     ]);
 
     this.logger.log(
-      `Dashboard orçamentos gerado em ${Date.now() - inicio}ms — escopo=${filtros.escopoUnidade}`,
+      `Dashboard orçamentos gerado em ${Date.now() - inicio}ms — escopo=${filtros.escopoUnidade} unidades=[${filtros.unidadesFiltro.join('|')}]`,
     );
 
     return {
@@ -155,7 +159,7 @@ export class OrcamentosDashboardService {
       .select(LABEL_MEDICO, 'nome')
       .addSelect('COUNT(*)', 'total')
       .addSelect(
-        `SUM(CASE WHEN o.status = :aprovado THEN 1 ELSE 0 END)`,
+        `SUM(CASE WHEN o.status IN (:...statusAprovados) THEN 1 ELSE 0 END)`,
         'aprovados',
       )
       .addSelect(
@@ -164,7 +168,7 @@ export class OrcamentosDashboardService {
       )
       .where(`${EXPR_NOME_MEDICO} IS NOT NULL`)
       .andWhere(`TRIM(${EXPR_NOME_MEDICO}) <> ''`)
-      .setParameter('aprovado', OrcamentoStatus.APROVADO)
+      .setParameter('statusAprovados', [...ORCAMENTO_STATUS_APROVADOS])
       .setParameter('rejeitado', OrcamentoStatus.REJEITADO)
       .groupBy(LABEL_MEDICO)
       .orderBy('nome', 'ASC')
@@ -199,10 +203,18 @@ export class OrcamentosDashboardService {
     const escopoFixo = this.resolverEscopoFixo(usuario);
     const status =
       dto.status?.length && dto.status.length > 0
-        ? dto.status
-        : [OrcamentoStatus.APROVADO, OrcamentoStatus.REJEITADO];
+        ? expandOrcamentoStatusFiltroAprovado(dto.status)
+        : [
+            OrcamentoStatus.APROVADO,
+            OrcamentoStatus.CONVERTIDO,
+            OrcamentoStatus.REJEITADO,
+          ];
 
-    let unidadesFiltro: Unidade[] = dto.unidades ?? [];
+    let unidadesFiltro: Unidade[] = Array.isArray(dto.unidades)
+      ? [...dto.unidades]
+      : typeof dto.unidades === 'string' && (dto.unidades as string).trim()
+        ? [(dto.unidades as string).trim() as Unidade]
+        : [];
     if (escopoFixo !== 'ALL') {
       unidadesFiltro = [escopoFixo];
     }
@@ -236,6 +248,7 @@ export class OrcamentosDashboardService {
       ...kpis,
       volumeTotal: { ...kpis.volumeTotal, valor: 0 },
       receitaAprovada: { ...kpis.receitaAprovada, valor: 0 },
+      convertidos: { ...kpis.convertidos, valor: 0 },
       valorPerdido: { ...kpis.valorPerdido, valor: 0 },
     };
   }
@@ -248,6 +261,7 @@ export class OrcamentosDashboardService {
       detalhes: performance.detalhes.map((item) => ({
         ...item,
         valorAprovado: 0,
+        valorConvertido: 0,
       })),
     };
   }
@@ -261,6 +275,7 @@ export class OrcamentosDashboardService {
         ...item,
         valorTotal: 0,
         valorAprovado: 0,
+        valorConvertido: 0,
         valorRejeitado: 0,
       })),
     };
@@ -274,6 +289,7 @@ export class OrcamentosDashboardService {
       detalhes: performance.detalhes.map((item) => ({
         ...item,
         valorAprovado: 0,
+        valorConvertido: 0,
       })),
     };
   }
@@ -341,15 +357,27 @@ export class OrcamentosDashboardService {
       );
     }
 
-    if (filtros.status.length === 1) {
-      qb.andWhere(`${alias}.status = :statusUnico`, {
-        statusUnico: filtros.status[0],
-      });
-    } else if (filtros.status.length > 0 && filtros.status.length < 2) {
+    const todosStatus = [
+      OrcamentoStatus.APROVADO,
+      OrcamentoStatus.CONVERTIDO,
+      OrcamentoStatus.REJEITADO,
+    ];
+    if (
+      filtros.status.length > 0 &&
+      filtros.status.length < todosStatus.length
+    ) {
       qb.andWhere(`${alias}.status IN (:...statusList)`, {
         statusList: filtros.status,
       });
     }
+  }
+
+  private aplicarParametrosStatusAprovados(
+    qb: SelectQueryBuilder<Orcamento>,
+  ): void {
+    qb.setParameter('statusAprovados', [...ORCAMENTO_STATUS_APROVADOS])
+      .setParameter('rejeitado', OrcamentoStatus.REJEITADO)
+      .setParameter('convertido', OrcamentoStatus.CONVERTIDO);
   }
 
   private async buscarKpis(
@@ -359,12 +387,20 @@ export class OrcamentosDashboardService {
     qb.select('COUNT(*)', 'quantidadeTotal')
       .addSelect('COALESCE(SUM(o.precoVenda), 0)', 'valorTotal')
       .addSelect(
-        `COUNT(*) FILTER (WHERE o.status = :aprovado)`,
+        `COUNT(*) FILTER (WHERE o.status IN (:...statusAprovados))`,
         'quantidadeAprovada',
       )
       .addSelect(
-        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :aprovado), 0)`,
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status IN (:...statusAprovados)), 0)`,
         'receitaAprovada',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE o.status = :convertido)`,
+        'quantidadeConvertida',
+      )
+      .addSelect(
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :convertido), 0)`,
+        'valorConvertido',
       )
       .addSelect(
         `COUNT(*) FILTER (WHERE o.status = :rejeitado)`,
@@ -373,9 +409,8 @@ export class OrcamentosDashboardService {
       .addSelect(
         `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :rejeitado), 0)`,
         'valorPerdido',
-      )
-      .setParameter('aprovado', OrcamentoStatus.APROVADO)
-      .setParameter('rejeitado', OrcamentoStatus.REJEITADO);
+      );
+    this.aplicarParametrosStatusAprovados(qb);
 
     this.aplicarFiltrosComuns(qb, filtros);
 
@@ -384,14 +419,18 @@ export class OrcamentosDashboardService {
       valorTotal: string;
       quantidadeAprovada: string;
       receitaAprovada: string;
+      quantidadeConvertida: string;
+      valorConvertido: string;
       quantidadeRejeitada: string;
       valorPerdido: string;
     }>();
 
     const quantidadeTotal = this.toInt(raw?.quantidadeTotal);
     const quantidadeAprovada = this.toInt(raw?.quantidadeAprovada);
+    const quantidadeConvertida = this.toInt(raw?.quantidadeConvertida);
     const valorTotal = this.toNumber(raw?.valorTotal);
     const receitaAprovada = this.toNumber(raw?.receitaAprovada);
+    const valorConvertido = this.toNumber(raw?.valorConvertido);
     const valorPerdido = this.toNumber(raw?.valorPerdido);
     const quantidadeRejeitada = this.toInt(raw?.quantidadeRejeitada);
 
@@ -411,6 +450,10 @@ export class OrcamentosDashboardService {
         quantidade: quantidadeAprovada,
         valor: receitaAprovada,
       },
+      convertidos: {
+        quantidade: quantidadeConvertida,
+        valor: valorConvertido,
+      },
       valorPerdido: {
         quantidade: quantidadeRejeitada,
         valor: valorPerdido,
@@ -429,18 +472,17 @@ export class OrcamentosDashboardService {
     const qb = this.orcamentoRepo.createQueryBuilder('o');
     qb.select(trunc, 'periodo')
       .addSelect(
-        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :aprovado), 0)`,
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status IN (:...statusAprovados)), 0)`,
         'valorAprovado',
       )
       .addSelect(
         `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :rejeitado), 0)`,
         'valorRejeitado',
       )
-      .setParameter('aprovado', OrcamentoStatus.APROVADO)
-      .setParameter('rejeitado', OrcamentoStatus.REJEITADO)
       .groupBy('periodo')
       .orderBy('periodo', 'ASC');
 
+    this.aplicarParametrosStatusAprovados(qb);
     this.aplicarFiltrosComuns(qb, filtros);
 
     const rows = await qb.getRawMany<{
@@ -478,35 +520,45 @@ export class OrcamentosDashboardService {
     qb.select(labelVendedor, 'nomeVendedor')
       .addSelect('COUNT(*)', 'quantidadeTotal')
       .addSelect(
-        `COUNT(*) FILTER (WHERE o.status = :aprovado)`,
+        `COUNT(*) FILTER (WHERE o.status IN (:...statusAprovados))`,
         'quantidadeAprovada',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE o.status = :convertido)`,
+        'quantidadeConvertida',
       )
       .addSelect(
         `COUNT(*) FILTER (WHERE o.status = :rejeitado)`,
         'quantidadeRejeitada',
       )
       .addSelect(
-        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :aprovado), 0)`,
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status IN (:...statusAprovados)), 0)`,
         'valorAprovado',
       )
-      .setParameter('aprovado', OrcamentoStatus.APROVADO)
-      .setParameter('rejeitado', OrcamentoStatus.REJEITADO)
+      .addSelect(
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :convertido), 0)`,
+        'valorConvertido',
+      )
       .groupBy(labelVendedor);
 
+    this.aplicarParametrosStatusAprovados(qb);
     this.aplicarFiltrosComuns(qb, filtros);
 
     const rows = await qb.getRawMany<{
       nomeVendedor: string;
       quantidadeTotal: string;
       quantidadeAprovada: string;
+      quantidadeConvertida: string;
       quantidadeRejeitada: string;
       valorAprovado: string;
+      valorConvertido: string;
     }>();
 
     const detalhes = rows
       .map((r) => {
         const quantidadeTotal = this.toInt(r.quantidadeTotal);
         const quantidadeAprovada = this.toInt(r.quantidadeAprovada);
+        const quantidadeConvertida = this.toInt(r.quantidadeConvertida);
         const quantidadeRejeitada = this.toInt(r.quantidadeRejeitada);
         const taxaConversao =
           quantidadeTotal > 0
@@ -516,8 +568,10 @@ export class OrcamentosDashboardService {
           nomeVendedor: r.nomeVendedor,
           quantidadeTotal,
           quantidadeAprovada,
+          quantidadeConvertida,
           quantidadeRejeitada,
           valorAprovado: this.toNumber(r.valorAprovado),
+          valorConvertido: this.toNumber(r.valorConvertido),
           taxaConversao,
         };
       })
@@ -536,7 +590,7 @@ export class OrcamentosDashboardService {
           data: detalhesTop.map((d) => d.quantidadeAprovada),
         },
         {
-          name: 'Taxa de conversão (%)',
+          name: 'Taxa de aprovação (%)',
           data: detalhesTop.map((d) => d.taxaConversao),
         },
       ],
@@ -551,8 +605,12 @@ export class OrcamentosDashboardService {
     qb.select('o.unidade', 'unidade')
       .addSelect('COUNT(*)', 'quantidadeTotal')
       .addSelect(
-        `COUNT(*) FILTER (WHERE o.status = :aprovado)`,
+        `COUNT(*) FILTER (WHERE o.status IN (:...statusAprovados))`,
         'quantidadeAprovada',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE o.status = :convertido)`,
+        'quantidadeConvertida',
       )
       .addSelect(
         `COUNT(*) FILTER (WHERE o.status = :rejeitado)`,
@@ -560,26 +618,31 @@ export class OrcamentosDashboardService {
       )
       .addSelect('COALESCE(SUM(o.precoVenda), 0)', 'valorTotal')
       .addSelect(
-        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :aprovado), 0)`,
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status IN (:...statusAprovados)), 0)`,
         'valorAprovado',
+      )
+      .addSelect(
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :convertido), 0)`,
+        'valorConvertido',
       )
       .addSelect(
         `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :rejeitado), 0)`,
         'valorRejeitado',
       )
-      .setParameter('aprovado', OrcamentoStatus.APROVADO)
-      .setParameter('rejeitado', OrcamentoStatus.REJEITADO)
       .groupBy('o.unidade');
 
+    this.aplicarParametrosStatusAprovados(qb);
     this.aplicarFiltrosComuns(qb, filtros);
 
     const rows = await qb.getRawMany<{
       unidade: Unidade;
       quantidadeTotal: string;
       quantidadeAprovada: string;
+      quantidadeConvertida: string;
       quantidadeRejeitada: string;
       valorTotal: string;
       valorAprovado: string;
+      valorConvertido: string;
       valorRejeitado: string;
     }>();
 
@@ -587,6 +650,7 @@ export class OrcamentosDashboardService {
       .map((r) => {
         const quantidadeTotal = this.toInt(r.quantidadeTotal);
         const quantidadeAprovada = this.toInt(r.quantidadeAprovada);
+        const quantidadeConvertida = this.toInt(r.quantidadeConvertida);
         const quantidadeRejeitada = this.toInt(r.quantidadeRejeitada);
         const taxaConversao =
           quantidadeTotal > 0
@@ -596,9 +660,11 @@ export class OrcamentosDashboardService {
           unidade: r.unidade,
           quantidadeTotal,
           quantidadeAprovada,
+          quantidadeConvertida,
           quantidadeRejeitada,
           valorTotal: this.toNumber(r.valorTotal),
           valorAprovado: this.toNumber(r.valorAprovado),
+          valorConvertido: this.toNumber(r.valorConvertido),
           valorRejeitado: this.toNumber(r.valorRejeitado),
           taxaConversao,
         };
@@ -617,7 +683,7 @@ export class OrcamentosDashboardService {
           data: detalhes.map((d) => d.quantidadeAprovada),
         },
         {
-          name: 'Taxa de conversão (%)',
+          name: 'Taxa de aprovação (%)',
           data: detalhes.map((d) => d.taxaConversao),
         },
       ],
@@ -633,35 +699,45 @@ export class OrcamentosDashboardService {
     qb.select(LABEL_MEDICO, 'nomeMedico')
       .addSelect('COUNT(*)', 'quantidadeTotal')
       .addSelect(
-        `COUNT(*) FILTER (WHERE o.status = :aprovado)`,
+        `COUNT(*) FILTER (WHERE o.status IN (:...statusAprovados))`,
         'quantidadeAprovada',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE o.status = :convertido)`,
+        'quantidadeConvertida',
       )
       .addSelect(
         `COUNT(*) FILTER (WHERE o.status = :rejeitado)`,
         'quantidadeRejeitada',
       )
       .addSelect(
-        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :aprovado), 0)`,
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status IN (:...statusAprovados)), 0)`,
         'valorAprovado',
       )
-      .setParameter('aprovado', OrcamentoStatus.APROVADO)
-      .setParameter('rejeitado', OrcamentoStatus.REJEITADO)
+      .addSelect(
+        `COALESCE(SUM(o.precoVenda) FILTER (WHERE o.status = :convertido), 0)`,
+        'valorConvertido',
+      )
       .groupBy(LABEL_MEDICO);
 
+    this.aplicarParametrosStatusAprovados(qb);
     this.aplicarFiltrosComuns(qb, filtros);
 
     const rows = await qb.getRawMany<{
       nomeMedico: string;
       quantidadeTotal: string;
       quantidadeAprovada: string;
+      quantidadeConvertida: string;
       quantidadeRejeitada: string;
       valorAprovado: string;
+      valorConvertido: string;
     }>();
 
     const detalhes = rows
       .map((r) => {
         const quantidadeTotal = this.toInt(r.quantidadeTotal);
         const quantidadeAprovada = this.toInt(r.quantidadeAprovada);
+        const quantidadeConvertida = this.toInt(r.quantidadeConvertida);
         const quantidadeRejeitada = this.toInt(r.quantidadeRejeitada);
         const taxaConversao =
           quantidadeTotal > 0
@@ -671,8 +747,10 @@ export class OrcamentosDashboardService {
           nomeMedico: r.nomeMedico,
           quantidadeTotal,
           quantidadeAprovada,
+          quantidadeConvertida,
           quantidadeRejeitada,
           valorAprovado: this.toNumber(r.valorAprovado),
+          valorConvertido: this.toNumber(r.valorConvertido),
           taxaConversao,
         };
       })
@@ -693,7 +771,7 @@ export class OrcamentosDashboardService {
           data: detalhesTop.map((d) => d.quantidadeAprovada),
         },
         {
-          name: 'Taxa de conversão (%)',
+          name: 'Taxa de aprovação (%)',
           data: detalhesTop.map((d) => d.taxaConversao),
         },
       ],

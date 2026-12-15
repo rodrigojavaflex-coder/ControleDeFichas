@@ -188,6 +188,19 @@
             {{ formatarInteiro(d.kpis.receitaAprovada.quantidade) }} orçamentos
           </p>
         </article>
+        <article class="dashboard-kpi-card kpi-info">
+          <h3>Orçamentos Convertidos</h3>
+          <p class="kpi-value">
+            {{
+              canViewValores()
+                ? formatarMoeda(d.kpis.convertidos.valor)
+                : formatarInteiro(d.kpis.convertidos.quantidade)
+            }}
+          </p>
+          <p class="kpi-sub">
+            {{ formatarInteiro(d.kpis.convertidos.quantidade) }} convertidos
+          </p>
+        </article>
         <article class="dashboard-kpi-card kpi-danger">
           <h3>Orçamentos Rejeitados</h3>
           <p class="kpi-value">
@@ -207,7 +220,7 @@
           </p>
         </article>
         <article class="dashboard-kpi-card">
-          <h3>Taxa de conversão</h3>
+          <h3>Taxa de aprovação</h3>
           <p class="kpi-value">{{ formatarPercentual(d.kpis.taxaConversao.percentual) }}</p>
           <p class="kpi-sub">
             {{ formatarInteiro(d.kpis.taxaConversao.quantidadeAprovada) }}

@@ -10,6 +10,10 @@
   background: color-mix(in srgb, var(--success-color, #22c55e) 10%, transparent);
 }
 
+.orcamentos-rejeitados-page .vendas-table tbody tr.row-convertido {
+  background: color-mix(in srgb, var(--cor-primaria, #6366f1) 12%, transparent);
+}
+
 .orcamentos-rejeitados-page .vendas-table tbody tr.row-nao-selecionavel {
   cursor: default;
 }
@@ -252,6 +256,11 @@ body.theme-dark .orcamentos-rejeitados-page .header-actions .btn-exportar-orcame
   border-color: color-mix(in srgb, var(--success-color, #22c55e) 45%, transparent);
 }
 
+.orcamentos-rejeitados-page .legenda-convertido .legenda-amostra {
+  background: color-mix(in srgb, var(--cor-primaria, #6366f1) 12%, transparent);
+  border-color: color-mix(in srgb, var(--cor-primaria, #6366f1) 45%, transparent);
+}
+
 body.theme-dark .orcamentos-rejeitados-page .orcamentos-legenda {
   background: var(--cor-superficie-hover, #1e293b);
   border-color: var(--border-color, #334155);
@@ -280,6 +289,15 @@ body.theme-dark .orcamentos-rejeitados-page .legenda-com-motivo .legenda-amostra
 body.theme-dark .orcamentos-rejeitados-page .legenda-aprovado .legenda-amostra {
   background: color-mix(in srgb, var(--success-color, #4ade80) 14%, transparent);
   border-color: color-mix(in srgb, var(--success-color, #4ade80) 50%, transparent);
+}
+
+body.theme-dark .orcamentos-rejeitados-page .legenda-convertido .legenda-amostra {
+  background: color-mix(in srgb, var(--cor-primaria, #818cf8) 16%, transparent);
+  border-color: color-mix(in srgb, var(--cor-primaria, #818cf8) 50%, transparent);
+}
+
+body.theme-dark .orcamentos-rejeitados-page .vendas-table tbody tr.row-convertido {
+  background: color-mix(in srgb, var(--cor-primaria, #818cf8) 16%, transparent);
 }
 
 .orcamentos-rejeitados-page .page-info {

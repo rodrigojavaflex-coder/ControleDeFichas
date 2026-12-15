@@ -392,6 +392,12 @@ export class NavigationComponent implements OnInit, OnDestroy {
           requiredPermissions: [Permission.VISITA_COR_DIAS_READ],
         },
         {
+          label: 'Agenda de visitas',
+          route: '/visita-medica/agenda',
+          icon: 'feather-calendar',
+          requiredPermissions: [Permission.VISITAS_AGENDA_WEB_READ],
+        },
+        {
           label: 'Pendências',
           route: '/visita-medica/pendencias',
           icon: 'feather-file-text',

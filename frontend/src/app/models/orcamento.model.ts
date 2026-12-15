@@ -2,6 +2,8 @@ import { Unidade, PaginatedResponse } from './usuario.model';
 
 export enum OrcamentoStatus {
   APROVADO = 'APROVADO',
+  /** Já foi rejeitado no sistema e o ERP voltou a aprovar. */
+  CONVERTIDO = 'CONVERTIDO',
   REJEITADO = 'REJEITADO',
 }
 
@@ -52,7 +54,11 @@ export interface UpdateOrcamentoMotivoRejeicaoDto {
   ativo?: boolean;
 }
 
-export type OrcamentoListaStatusFiltro = 'APROVADO' | 'REJEITADO' | 'TODOS';
+export type OrcamentoListaStatusFiltro =
+  | 'APROVADO'
+  | 'CONVERTIDO'
+  | 'REJEITADO'
+  | 'TODOS';
 
 export interface FindOrcamentosDto {
   page?: number;

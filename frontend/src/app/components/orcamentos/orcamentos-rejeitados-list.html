@@ -54,6 +54,10 @@
             <span class="legenda-amostra" aria-hidden="true"></span>
             Aprovado
           </span>
+          <span class="legenda-item legenda-convertido" *ngIf="exibirLegendaConvertido()">
+            <span class="legenda-amostra" aria-hidden="true"></span>
+            Convertido
+          </span>
           <span class="legenda-item legenda-sem-motivo" *ngIf="exibirLegendaMotivo()">
             <span class="legenda-amostra" aria-hidden="true"></span>
             Sem motivo
@@ -78,6 +82,7 @@
         role="tablist"
         aria-label="Filtrar por tipo de orçamento">
         <button
+          *ngIf="showStatusTabTodos()"
           type="button"
           class="orcamentos-status-tab"
           [class.is-active]="statusFilter === 'TODOS'"
@@ -85,6 +90,7 @@
           Todos
         </button>
         <button
+          *ngIf="canReadAprovados()"
           type="button"
           class="orcamentos-status-tab"
           [class.is-active]="statusFilter === 'APROVADO'"
@@ -92,6 +98,15 @@
           Aprovados
         </button>
         <button
+          *ngIf="canReadAprovados()"
+          type="button"
+          class="orcamentos-status-tab"
+          [class.is-active]="statusFilter === 'CONVERTIDO'"
+          (click)="statusFilter = 'CONVERTIDO'; onStatusFilterChange()">
+          Convertidos
+        </button>
+        <button
+          *ngIf="canReadRejeitados()"
           type="button"
           class="orcamentos-status-tab"
           [class.is-active]="statusFilter === 'REJEITADO'"
@@ -282,9 +297,10 @@
                 class="campo"
                 [(ngModel)]="statusFilter"
                 (ngModelChange)="onStatusFilterChange()">
-                <option value="TODOS">Todos</option>
-                <option value="APROVADO">Aprovados</option>
-                <option value="REJEITADO">Rejeitados</option>
+                <option *ngIf="showStatusTabTodos()" value="TODOS">Todos</option>
+                <option *ngIf="canReadAprovados()" value="APROVADO">Aprovados</option>
+                <option *ngIf="canReadAprovados()" value="CONVERTIDO">Convertidos</option>
+                <option *ngIf="canReadRejeitados()" value="REJEITADO">Rejeitados</option>
               </select>
             </div>
 

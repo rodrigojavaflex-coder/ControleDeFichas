@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { StatusVisita } from '../enums/status-visita.enum';
 import { AgendamentoVisitaItemDto } from './agendamento-visita.dto';
 
@@ -18,6 +18,31 @@ export class FindAgendaVisitasDto {
   @Min(1)
   @Max(12)
   mes: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Usuário visitador (web). Omitido = agenda do próprio usuário (app).',
+  })
+  @IsOptional()
+  @IsUUID()
+  visitadorId?: string;
+}
+
+export class VisitadorAgendaItemDto {
+  @ApiProperty()
+  usuarioId: string;
+
+  @ApiProperty()
+  nome: string;
+
+  @ApiProperty({ nullable: true })
+  unidade: string | null;
+
+  @ApiProperty({ nullable: true })
+  painelContrato: number | null;
+
+  @ApiProperty({ nullable: true })
+  painelCodigo: number | null;
 }
 
 export class AgendaVisitaDiaItemDto {

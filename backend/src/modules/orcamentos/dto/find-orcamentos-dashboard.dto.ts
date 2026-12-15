@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsDateString,
   IsEnum,
   IsIn,
@@ -16,13 +17,15 @@ import { OrcamentoStatus } from '../../../common/enums/orcamento-status.enum';
 export type GranularidadeTemporal = 'dia' | 'mes';
 
 function toStringArray(value: unknown): string[] | undefined {
-  if (Array.isArray(value)) {
-    return value.map(String).filter((s) => s.trim() !== '');
+  if (value === undefined || value === null || value === '') {
+    return undefined;
   }
-  if (typeof value === 'string' && value.trim() !== '') {
-    return [value.trim()];
-  }
-  return undefined;
+  const raw = Array.isArray(value) ? value : [value];
+  const items = raw
+    .flatMap((item) => String(item).split(','))
+    .map((s) => s.trim().normalize('NFC'))
+    .filter((s) => s !== '');
+  return items.length > 0 ? items : undefined;
 }
 
 export class FindOrcamentosDashboardDto {
@@ -44,7 +47,8 @@ export class FindOrcamentosDashboardDto {
 
   @ApiPropertyOptional({ enum: Unidade, isArray: true })
   @IsOptional()
-  @Transform(({ value }) => toStringArray(value))
+  @Transform(({ value }) => toStringArray(value), { toClassOnly: true })
+  @IsArray()
   @IsEnum(Unidade, { each: true })
   unidades?: Unidade[];
 
@@ -53,7 +57,8 @@ export class FindOrcamentosDashboardDto {
     isArray: true,
   })
   @IsOptional()
-  @Transform(({ value }) => toStringArray(value))
+  @Transform(({ value }) => toStringArray(value), { toClassOnly: true })
+  @IsArray()
   @IsString({ each: true })
   nomesVendedor?: string[];
 
@@ -62,13 +67,15 @@ export class FindOrcamentosDashboardDto {
     isArray: true,
   })
   @IsOptional()
-  @Transform(({ value }) => toStringArray(value))
+  @Transform(({ value }) => toStringArray(value), { toClassOnly: true })
+  @IsArray()
   @IsString({ each: true })
   nomesMedico?: string[];
 
   @ApiPropertyOptional({ enum: OrcamentoStatus, isArray: true })
   @IsOptional()
-  @Transform(({ value }) => toStringArray(value))
+  @Transform(({ value }) => toStringArray(value), { toClassOnly: true })
+  @IsArray()
   @IsEnum(OrcamentoStatus, { each: true })
   status?: OrcamentoStatus[];
 

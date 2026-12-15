@@ -404,6 +404,14 @@ export const HOME_SHORTCUTS_CATALOG: readonly HomeShortcutDef[] = [
     requiredPermissions: [Permission.VISITA_COR_DIAS_READ],
   },
   {
+    id: 'visitas-agenda-web',
+    label: 'Agenda de visitas',
+    route: '/visita-medica/agenda',
+    icon: 'feather-calendar',
+    category: 'Visitas Médicas',
+    requiredPermissions: [Permission.VISITAS_AGENDA_WEB_READ],
+  },
+  {
     id: 'pendencias-web',
     label: 'Pendências',
     route: '/visita-medica/pendencias',

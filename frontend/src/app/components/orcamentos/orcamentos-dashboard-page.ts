@@ -30,6 +30,13 @@ import {
 } from '../date-range-filter/date-range-filter';
 import { MedicoFilterPickerComponent } from '../medico-filter-picker/medico-filter-picker';
 
+type PerformanceMetricKey =
+  | 'quantidadeTotal'
+  | 'quantidadeAprovada'
+  | 'quantidadeConvertida'
+  | 'quantidadeRejeitada'
+  | 'taxaConversao';
+
 @Component({
   selector: 'app-orcamentos-dashboard-page',
   standalone: true,
@@ -62,6 +69,12 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
       formato: 'inteiro' as const,
     },
     {
+      key: 'quantidadeConvertida' as const,
+      titulo: 'Convertidos',
+      barClass: 'bar-fill-info',
+      formato: 'inteiro' as const,
+    },
+    {
       key: 'quantidadeRejeitada' as const,
       titulo: 'Rejeitados',
       barClass: 'bar-fill-danger',
@@ -69,10 +82,18 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
     },
     {
       key: 'taxaConversao' as const,
-      titulo: 'Conversão',
+      titulo: '% Aprovação',
       barClass: 'bar-fill-primary',
       formato: 'percentual' as const,
     },
+  ];
+
+  private readonly performanceMetricKeys: PerformanceMetricKey[] = [
+    'quantidadeTotal',
+    'quantidadeAprovada',
+    'quantidadeConvertida',
+    'quantidadeRejeitada',
+    'taxaConversao',
   ];
 
   readonly paretoBarClasses = [
@@ -141,7 +162,7 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
     this.pageContextService.setContext({
       title: 'Indicadores de orçamentos',
       description:
-        'KPIs e gráficos analíticos de conversão, receita aprovada e perdas por motivo.',
+        'KPIs e gráficos analíticos de aprovação, convertidos, receita e perdas por motivo.',
     });
 
     this.reloadSub = this.reload$
@@ -377,6 +398,14 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
   }
 
   get resumoUnidadesTexto(): string {
+    // Prefere o que o backend aplicou de fato (evita resumo “local” divergente da query)
+    if (this.dados) {
+      const aplicadas = this.dados.filtrosAplicados.unidades ?? [];
+      if (aplicadas.length === 0 || aplicadas.length === this.unidades.length) {
+        return 'Todas';
+      }
+      return [...aplicadas].sort((a, b) => a.localeCompare(b, 'pt-BR')).join(', ');
+    }
     if (this.selectedUnidades.size === 0 || this.selectedUnidades.size === this.unidades.length) {
       return 'Todas';
     }
@@ -478,7 +507,11 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
         this.selectedMedicos.size > 0
           ? Array.from(this.selectedMedicos)
           : undefined,
-      status: [OrcamentoStatus.APROVADO, OrcamentoStatus.REJEITADO],
+      status: [
+        OrcamentoStatus.APROVADO,
+        OrcamentoStatus.CONVERTIDO,
+        OrcamentoStatus.REJEITADO,
+      ],
     };
   }
 
@@ -650,17 +683,9 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
     return Math.max(0, Math.min(100, pct));
   }
 
-  getPerformanceOrdenadosPorColuna<
-    T extends Pick<
-      DashboardVendedorDetalhe,
-      'quantidadeTotal' | 'quantidadeAprovada' | 'quantidadeRejeitada' | 'taxaConversao'
-    >,
-  >(
+  getPerformanceOrdenadosPorColuna<T extends Pick<DashboardVendedorDetalhe, PerformanceMetricKey>>(
     detalhes: T[],
-    coluna: keyof Pick<
-      DashboardVendedorDetalhe,
-      'quantidadeTotal' | 'quantidadeAprovada' | 'quantidadeRejeitada' | 'taxaConversao'
-    >,
+    coluna: PerformanceMetricKey,
     limite?: number,
     ocultarValoresZerados = false,
   ): T[] {
@@ -674,17 +699,9 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
     return ordenados.slice(0, Math.min(limite, ordenados.length));
   }
 
-  getMaxPerformanceColuna<
-    T extends Pick<
-      DashboardVendedorDetalhe,
-      'quantidadeTotal' | 'quantidadeAprovada' | 'quantidadeRejeitada' | 'taxaConversao'
-    >,
-  >(
+  getMaxPerformanceColuna<T extends Pick<DashboardVendedorDetalhe, PerformanceMetricKey>>(
     detalhes: T[],
-    coluna: keyof Pick<
-      DashboardVendedorDetalhe,
-      'quantidadeTotal' | 'quantidadeAprovada' | 'quantidadeRejeitada' | 'taxaConversao'
-    >,
+    coluna: PerformanceMetricKey,
     limite?: number,
     ocultarValoresZerados = false,
   ): number {
@@ -705,10 +722,7 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
   }
 
   formatarValorColunaPerformance(
-    item: Pick<
-      DashboardVendedorDetalhe,
-      'quantidadeTotal' | 'quantidadeAprovada' | 'quantidadeRejeitada' | 'taxaConversao'
-    >,
+    item: Pick<DashboardVendedorDetalhe, PerformanceMetricKey>,
     coluna: (typeof this.performanceMetricColunas)[number],
   ): string {
     const valor = item[coluna.key];
@@ -727,13 +741,11 @@ export class OrcamentosDashboardPage implements OnInit, OnDestroy {
     }
 
     const valorMonetario: Partial<
-      Record<
-        (typeof this.performanceMetricColunas)[number]['key'],
-        number
-      >
+      Record<(typeof this.performanceMetricColunas)[number]['key'], number>
     > = {
       quantidadeTotal: item.valorTotal,
       quantidadeAprovada: item.valorAprovado,
+      quantidadeConvertida: item.valorConvertido,
       quantidadeRejeitada: item.valorRejeitado,
     };
 

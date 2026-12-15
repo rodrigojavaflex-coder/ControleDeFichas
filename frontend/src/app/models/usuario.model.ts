@@ -203,6 +203,13 @@ export enum Permission {
   VISITAS_GERIR = 'visitas:gerir',
   VISITAS_AUDIT = 'visitas:audit',
   VISITAS_AGENDA_READ = 'visitas-agenda:read',
+  VISITAS_AGENDA_CREATE = 'visitas-agenda:create',
+  VISITAS_AGENDA_UPDATE = 'visitas-agenda:update',
+  VISITAS_AGENDA_DELETE = 'visitas-agenda:delete',
+  VISITAS_AGENDA_WEB_READ = 'visitas-agenda-web:read',
+  VISITAS_AGENDA_WEB_CREATE = 'visitas-agenda-web:create',
+  VISITAS_AGENDA_WEB_UPDATE = 'visitas-agenda-web:update',
+  VISITAS_AGENDA_WEB_DELETE = 'visitas-agenda-web:delete',
   PENDENCIAS_READ = 'pendencias:read',
   PENDENCIAS_CREATE = 'pendencias:create',
   PENDENCIAS_WEB_READ = 'pendencias-web:read',
@@ -344,3 +351,4 @@ export interface PaginatedResponse<T> {
   data: T[];
   meta: PaginationMeta;
 }
+

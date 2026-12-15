@@ -16,6 +16,7 @@ import { Unidade } from '../../../common/enums/unidade.enum';
 
 export const ORCAMENTO_LISTA_STATUS = [
   'APROVADO',
+  'CONVERTIDO',
   'REJEITADO',
   'TODOS',
 ] as const;
@@ -47,7 +48,7 @@ export class FindOrcamentosDto extends PaginationDto {
   @ApiPropertyOptional({
     enum: ORCAMENTO_LISTA_STATUS,
     description:
-      'APROVADO, REJEITADO ou TODOS (requer ambas permissões de leitura)',
+      'APROVADO (inclui CONVERTIDO), CONVERTIDO, REJEITADO ou TODOS (requer ambas permissões de leitura)',
   })
   @IsOptional()
   @IsIn(ORCAMENTO_LISTA_STATUS)

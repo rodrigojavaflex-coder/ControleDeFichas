@@ -237,6 +237,11 @@ export enum Permission {
   VISITAS_AGENDA_CREATE = 'visitas-agenda:create',
   VISITAS_AGENDA_UPDATE = 'visitas-agenda:update',
   VISITAS_AGENDA_DELETE = 'visitas-agenda:delete',
+  /** Agenda/calendário de visitas na web (gestão por visitador). */
+  VISITAS_AGENDA_WEB_READ = 'visitas-agenda-web:read',
+  VISITAS_AGENDA_WEB_CREATE = 'visitas-agenda-web:create',
+  VISITAS_AGENDA_WEB_UPDATE = 'visitas-agenda-web:update',
+  VISITAS_AGENDA_WEB_DELETE = 'visitas-agenda-web:delete',
   /** Pendências/solicitações no aplicativo, fora da tela de visitas. */
   PENDENCIAS_READ = 'pendencias:read',
   PENDENCIAS_CREATE = 'pendencias:create',
@@ -797,6 +802,24 @@ export const PERMISSION_GROUPS = {
     {
       key: Permission.VISITAS_AGENDA_DELETE,
       label: 'Excluir agendamento no calendário (app)',
+    },
+  ],
+  'Visitas Médicas — Agenda (web)': [
+    {
+      key: Permission.VISITAS_AGENDA_WEB_READ,
+      label: 'Visualizar agenda de visitas na web',
+    },
+    {
+      key: Permission.VISITAS_AGENDA_WEB_CREATE,
+      label: 'Agendar visita na web (por visitador)',
+    },
+    {
+      key: Permission.VISITAS_AGENDA_WEB_UPDATE,
+      label: 'Alterar agendamento na web (por visitador)',
+    },
+    {
+      key: Permission.VISITAS_AGENDA_WEB_DELETE,
+      label: 'Excluir agendamento na web (por visitador)',
     },
   ],
   'Visitas Médicas — Pendências (app)': [

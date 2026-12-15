@@ -286,23 +286,58 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
   }
 
   showStatusFilterOptions(): boolean {
-    return this.canReadRejeitados() && this.canReadAprovados();
+    // Com ambas permissões: Todos/Aprovados/Convertidos/Rejeitados.
+    // Só aprovados: Aprovados/Convertidos.
+    if (this.canReadAprovados() && this.canReadRejeitados()) {
+      return true;
+    }
+    return this.canReadAprovados();
   }
 
+  showStatusTabTodos(): boolean {
+    return this.canReadAprovados() && this.canReadRejeitados();
+  }
+
+  /**
+   * Motivo/observação: rejeitados atuais e convertidos (histórico).
+   * Filtro Aprovados inclui convertidos — colunas ficam visíveis.
+   */
   exibirColunasRejeitado(): boolean {
-    return this.canReadRejeitados() && this.statusFilter !== 'APROVADO';
+    if (this.statusFilter === 'REJEITADO') {
+      return this.canReadRejeitados();
+    }
+    if (
+      this.statusFilter === 'CONVERTIDO' ||
+      this.statusFilter === 'APROVADO'
+    ) {
+      return this.canReadAprovados();
+    }
+    return this.canReadRejeitados() || this.canReadAprovados();
   }
 
   exibirLegendaMotivo(): boolean {
-    return this.exibirColunasRejeitado() && this.canUpdate();
+    return (
+      this.canReadRejeitados() &&
+      this.canUpdate() &&
+      this.statusFilter !== 'APROVADO' &&
+      this.statusFilter !== 'CONVERTIDO'
+    );
   }
 
   exibirLegendaAprovado(): boolean {
     return this.canReadAprovados() && this.statusFilter !== 'REJEITADO';
   }
 
+  exibirLegendaConvertido(): boolean {
+    return this.canReadAprovados() && this.statusFilter !== 'REJEITADO';
+  }
+
   exibirLegenda(): boolean {
-    return this.exibirLegendaMotivo() || this.exibirLegendaAprovado();
+    return (
+      this.exibirLegendaMotivo() ||
+      this.exibirLegendaAprovado() ||
+      this.exibirLegendaConvertido()
+    );
   }
 
   isSelecionavel(item: Orcamento): boolean {
@@ -313,11 +348,11 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
   }
 
   exibirColunaTipo(): boolean {
-    return this.statusFilter === 'TODOS';
+    return this.statusFilter === 'TODOS' || this.statusFilter === 'APROVADO';
   }
 
   exibirCheckboxSelecao(): boolean {
-    return this.exibirColunasRejeitado() && this.canUpdate();
+    return this.statusFilter === 'REJEITADO' && this.canUpdate();
   }
 
   get printAgrupamentoSecundarioOpcoes(): {
@@ -359,7 +394,7 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
       opcoes.push({ value: 'todos', label: 'Todos' });
     }
     if (this.canReadAprovados()) {
-      opcoes.push({ value: 'aprovado', label: 'Aprovados' });
+      opcoes.push({ value: 'aprovado', label: 'Aprovados (inclui convertidos)' });
     }
     if (this.canReadRejeitados()) {
       opcoes.push({ value: 'rejeitado', label: 'Rejeitados' });
@@ -390,7 +425,7 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
   private statusFiltroParaAgrupamentoTipo(
     status: OrcamentoListaStatusFiltro,
   ): OrcamentosAgrupamentoTipo {
-    if (status === 'APROVADO') return 'aprovado';
+    if (status === 'APROVADO' || status === 'CONVERTIDO') return 'aprovado';
     if (status === 'REJEITADO') return 'rejeitado';
     return 'todos';
   }
@@ -406,13 +441,15 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
   }
 
   onStatusFilterChange(): void {
-    if (this.statusFilter === 'APROVADO') {
-      this.selectedMotivoFilters = [];
+    if (
+      this.statusFilter === 'APROVADO' ||
+      this.statusFilter === 'CONVERTIDO'
+    ) {
       this.selectedIds.clear();
     }
     if (
       this.printAgrupamentoSecundario === 'motivo' &&
-      !this.exibirColunasRejeitado()
+      !this.permiteMotivoNoRelatorio()
     ) {
       this.printAgrupamentoSecundario = 'nenhum';
     }
@@ -438,6 +475,7 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
   getStatusFilterLabel(status: OrcamentoListaStatusFiltro): string {
     const labels: Record<OrcamentoListaStatusFiltro, string> = {
       APROVADO: 'Aprovados',
+      CONVERTIDO: 'Convertidos',
       REJEITADO: 'Rejeitados',
       TODOS: 'Todos',
     };
@@ -1140,9 +1178,11 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
   rowClass(item: Orcamento): string {
     const classes = [];
     if (this.isSelected(item.id)) classes.push('row-selected');
-    if (item.status === OrcamentoStatus.APROVADO) {
+    if (item.status === OrcamentoStatus.CONVERTIDO) {
+      classes.push('row-convertido');
+    } else if (item.status === OrcamentoStatus.APROVADO) {
       classes.push('row-aprovado');
-    } else if (this.exibirColunasRejeitado()) {
+    } else if (item.status === OrcamentoStatus.REJEITADO) {
       classes.push(item.motivoRejeicaoId ? 'row-com-motivo' : 'row-sem-motivo');
     }
     if (this.exibirCheckboxSelecao() && !this.isSelecionavel(item)) {
@@ -1152,7 +1192,9 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
   }
 
   formatarStatus(status: OrcamentoStatus): string {
-    return status === OrcamentoStatus.APROVADO ? 'Aprovado' : 'Rejeitado';
+    if (status === OrcamentoStatus.APROVADO) return 'Aprovado';
+    if (status === OrcamentoStatus.CONVERTIDO) return 'Convertido';
+    return 'Rejeitado';
   }
 
   formatarPrincipiosAtivos(item: Orcamento): string {
@@ -1672,7 +1714,11 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
       this.possuiAmbosStatus(itens)
     ) {
       const grupos = this.agruparRegistrosPor(itens, (item) => item.status);
-      const ordemStatus = [OrcamentoStatus.APROVADO, OrcamentoStatus.REJEITADO];
+      const ordemStatus = [
+        OrcamentoStatus.APROVADO,
+        OrcamentoStatus.CONVERTIDO,
+        OrcamentoStatus.REJEITADO,
+      ];
 
       return ordemStatus
         .filter((status) => grupos.has(status))
@@ -1718,15 +1764,10 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
   }
 
   private possuiAmbosStatus(itens: Orcamento[]): boolean {
-    let temAprovado = false;
-    let temRejeitado = false;
+    const statusVistos = new Set<OrcamentoStatus>();
     for (const item of itens) {
-      if (item.status === OrcamentoStatus.APROVADO) {
-        temAprovado = true;
-      } else if (item.status === OrcamentoStatus.REJEITADO) {
-        temRejeitado = true;
-      }
-      if (temAprovado && temRejeitado) {
+      statusVistos.add(item.status);
+      if (statusVistos.size > 1) {
         return true;
       }
     }
@@ -1939,10 +1980,11 @@ export class OrcamentosRejeitadosListComponent implements OnInit, OnDestroy {
     if (opcoes.agrupamentoTipo === 'rejeitado') {
       return this.canReadRejeitados();
     }
+    // Aprovados inclui convertidos — motivo histórico permanece no PDF/Excel.
     if (opcoes.agrupamentoTipo === 'aprovado') {
-      return false;
+      return this.canReadAprovados();
     }
-    return this.canReadRejeitados();
+    return this.canReadRejeitados() || this.canReadAprovados();
   }
 
   private buildReportTableHtml(

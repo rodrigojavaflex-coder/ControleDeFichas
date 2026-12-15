@@ -108,7 +108,7 @@ export interface PainelOrcamentoItem {
   nrOrcamento: string;
   dataOrcamento: string;
   valor: number;
-  status: 'APROVADO' | 'REJEITADO';
+  status: 'APROVADO' | 'CONVERTIDO' | 'REJEITADO';
 }
 
 export interface PainelAtivoItem {

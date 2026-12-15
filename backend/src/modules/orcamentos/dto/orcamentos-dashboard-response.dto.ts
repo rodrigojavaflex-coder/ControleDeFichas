@@ -34,11 +34,23 @@ export class DashboardKpisDto {
   @ApiProperty({ type: DashboardKpiVolumeDto })
   volumeTotal: DashboardKpiVolumeDto;
 
-  @ApiProperty({ type: DashboardKpiTaxaConversaoDto })
+  @ApiProperty({
+    type: DashboardKpiTaxaConversaoDto,
+    description: 'Taxa de aprovação: (APROVADO + CONVERTIDO) / total',
+  })
   taxaConversao: DashboardKpiTaxaConversaoDto;
 
-  @ApiProperty({ type: DashboardKpiVolumeDto })
+  @ApiProperty({
+    type: DashboardKpiVolumeDto,
+    description: 'APROVADO + CONVERTIDO',
+  })
   receitaAprovada: DashboardKpiVolumeDto;
+
+  @ApiProperty({
+    type: DashboardKpiVolumeDto,
+    description: 'Somente status CONVERTIDO',
+  })
+  convertidos: DashboardKpiVolumeDto;
 
   @ApiProperty({ type: DashboardKpiVolumeDto })
   valorPerdido: DashboardKpiVolumeDto;
@@ -62,8 +74,11 @@ export class DashboardVendedorDetalheDto {
   @ApiProperty()
   quantidadeTotal: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'APROVADO + CONVERTIDO' })
   quantidadeAprovada: number;
+
+  @ApiProperty({ description: 'Somente CONVERTIDO' })
+  quantidadeConvertida: number;
 
   @ApiProperty()
   quantidadeRejeitada: number;
@@ -72,6 +87,9 @@ export class DashboardVendedorDetalheDto {
   valorAprovado: number;
 
   @ApiProperty()
+  valorConvertido: number;
+
+  @ApiProperty({ description: 'Taxa de aprovação (%)' })
   taxaConversao: number;
 }
 
@@ -96,8 +114,11 @@ export class DashboardUnidadePerformanceDetalheDto {
   @ApiProperty()
   quantidadeTotal: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'APROVADO + CONVERTIDO' })
   quantidadeAprovada: number;
+
+  @ApiProperty({ description: 'Somente CONVERTIDO' })
+  quantidadeConvertida: number;
 
   @ApiProperty()
   quantidadeRejeitada: number;
@@ -109,9 +130,12 @@ export class DashboardUnidadePerformanceDetalheDto {
   valorAprovado: number;
 
   @ApiProperty()
-  valorRejeitado: number;
+  valorConvertido: number;
 
   @ApiProperty()
+  valorRejeitado: number;
+
+  @ApiProperty({ description: 'Taxa de aprovação (%)' })
   taxaConversao: number;
 }
 
@@ -133,8 +157,11 @@ export class DashboardMedicoPerformanceDetalheDto {
   @ApiProperty()
   quantidadeTotal: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'APROVADO + CONVERTIDO' })
   quantidadeAprovada: number;
+
+  @ApiProperty({ description: 'Somente CONVERTIDO' })
+  quantidadeConvertida: number;
 
   @ApiProperty()
   quantidadeRejeitada: number;
@@ -143,6 +170,9 @@ export class DashboardMedicoPerformanceDetalheDto {
   valorAprovado: number;
 
   @ApiProperty()
+  valorConvertido: number;
+
+  @ApiProperty({ description: 'Taxa de aprovação (%)' })
   taxaConversao: number;
 }
 

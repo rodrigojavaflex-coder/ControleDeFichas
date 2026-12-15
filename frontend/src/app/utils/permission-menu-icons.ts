@@ -52,6 +52,8 @@ export const PERMISSION_GROUP_ICON_KEYS: Record<string, string> = {
   'Visitas Médicas — Tipos': 'feather-list',
   'Visitas Médicas — Cores dos dias': 'feather-sliders',
   'Visitas Médicas — Visitas (app)': 'feather-users',
+  'Visitas Médicas — Agenda (app)': 'feather-calendar',
+  'Visitas Médicas — Agenda (web)': 'feather-calendar',
   'Visitas Médicas — Pendências (app)': 'feather-user',
   'Visitas Médicas — Pendências (web)': 'feather-file-text',
   'Visitas Médicas — Tipos de pendência': 'feather-layers',

@@ -787,6 +787,10 @@ body:not(.theme-dark) .orcamentos-dashboard-page .unidade-item {
   color: var(--cor-perigo);
 }
 
+.orcamentos-dashboard-page .dashboard-kpi-card.kpi-info .kpi-value {
+  color: var(--cor-info);
+}
+
 .orcamentos-dashboard-page .dashboard-charts-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -887,8 +891,8 @@ body:not(.theme-dark) .orcamentos-dashboard-page .unidade-item {
 
 .orcamentos-dashboard-page .performance-metric-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.65rem;
   margin-top: 0.35rem;
 }
 

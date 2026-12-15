@@ -64,6 +64,7 @@ export class VisitasMidiaController {
     Permission.VISITAS_READ,
     Permission.VISITAS_GERIR,
     Permission.VISITAS_AGENDA_READ,
+    Permission.VISITAS_AGENDA_WEB_READ,
   )
   @ApiOperation({ summary: 'Listar mídias da visita' })
   listar(
@@ -108,6 +109,7 @@ export class VisitasMidiaController {
     Permission.VISITAS_READ,
     Permission.VISITAS_GERIR,
     Permission.VISITAS_AGENDA_READ,
+    Permission.VISITAS_AGENDA_WEB_READ,
   )
   @ApiOperation({ summary: 'Baixar mídia da visita' })
   async arquivo(

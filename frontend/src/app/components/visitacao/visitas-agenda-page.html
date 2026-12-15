@@ -1,0 +1,556 @@
+<div class="agenda-web-page">
+  @if (!podeVer()) {
+    <section class="agenda-painel">
+      <p class="agenda-estado">Sem permissão para visualizar a agenda web.</p>
+    </section>
+  } @else {
+    <div class="agenda-layout">
+      <section class="agenda-painel">
+        <header class="agenda-painel__topo">
+          <div class="agenda-painel__visitador">
+            <label for="agenda-visitador">Visitador</label>
+            <select
+              id="agenda-visitador"
+              class="form-control"
+              [(ngModel)]="visitadorId"
+              [disabled]="carregandoVisitadores || carregando"
+              (ngModelChange)="aoMudarVisitador()">
+              <option value="">Selecione o visitador</option>
+              @for (v of visitadores; track v.usuarioId) {
+                <option [value]="v.usuarioId">{{ v.nome }}</option>
+              }
+            </select>
+          </div>
+          @if (visitadorId) {
+            <div class="agenda-resumo" aria-live="polite">
+              <strong class="agenda-resumo__num">{{ totalVisitasMes }}</strong>
+              <span>{{ totalVisitasMes === 1 ? 'visita no mês' : 'visitas no mês' }}</span>
+            </div>
+            <div class="agenda-nav">
+              <button type="button" class="btn btn-cancelar" (click)="mesAnterior()" [disabled]="carregando" aria-label="Mês anterior">
+                <i class="fas fa-chevron-left"></i>
+              </button>
+              <strong class="agenda-nav__mes">{{ rotuloMes }}</strong>
+              <button
+                type="button"
+                class="btn btn-cancelar"
+                (click)="mesProximo()"
+                [disabled]="carregando || !podeAvancarMes"
+                aria-label="Próximo mês">
+                <i class="fas fa-chevron-right"></i>
+              </button>
+              <button type="button" class="btn btn-editar" (click)="irHoje()" [disabled]="carregando">Hoje</button>
+            </div>
+          }
+        </header>
+
+        @if (!visitadorId) {
+          <p class="agenda-estado">
+            {{ carregandoVisitadores ? 'Carregando visitadores…' : 'Selecione um visitador para ver o calendário.' }}
+          </p>
+        } @else {
+          <div class="agenda-layout__cal">
+          @if (carregando) {
+            <p class="agenda-estado">Carregando agenda…</p>
+          } @else {
+            <div class="agenda-grade" role="grid" aria-label="Calendário do mês">
+              <div class="agenda-grade__head">
+                @for (s of semanas; track s) {
+                  <span>{{ s }}</span>
+                }
+              </div>
+              <div class="agenda-grade__body">
+                @for (celula of celulas; track $index) {
+                  <div
+                    class="agenda-dia"
+                    role="button"
+                    [attr.tabindex]="celula.foraMes || !celula.data ? -1 : 0"
+                    [class.agenda-dia--vazio]="celula.foraMes"
+                    [class.agenda-dia--hoje]="celula.hoje"
+                    [class.agenda-dia--sel]="celula.data === diaSelecionado"
+                    [class.agenda-dia--feriado]="celula.feriado"
+                    [class.agenda-dia--fds]="celula.fimDeSemana && !celula.feriado"
+                    [attr.aria-disabled]="celula.foraMes || !celula.data"
+                    (click)="selecionarDia(celula)"
+                    (keydown.enter)="selecionarDia(celula)"
+                    (keydown.space)="$event.preventDefault(); selecionarDia(celula)">
+                    @if (celula.diaNumero != null) {
+                      <span class="agenda-dia__num">{{ celula.diaNumero }}</span>
+                      <div class="agenda-dia__chips">
+                        @if (celula.feriado) {
+                          <span class="agenda-chip agenda-chip--feriado" [title]="celula.feriadoDescricao || 'Feriado'">
+                            {{ celula.feriadoDescricao || 'Feriado' }}
+                          </span>
+                        }
+                        @if (celula.quantidadeVisitas > 0) {
+                          <span class="agenda-chip agenda-chip--visita">
+                            {{ celula.quantidadeVisitas }}
+                            {{ celula.quantidadeVisitas === 1 ? 'visita' : 'visitas' }}
+                          </span>
+                        }
+                        @if (celula.quantidadeAgendamentos > 0) {
+                          <span class="agenda-chip agenda-chip--agenda">
+                            {{ celula.quantidadeAgendamentos }}
+                            {{ celula.quantidadeAgendamentos === 1 ? 'agendamento' : 'agendamentos' }}
+                          </span>
+                        }
+                      </div>
+                      @if (podeCriar() && celula.data) {
+                        <button
+                          type="button"
+                          class="agenda-dia__agendar"
+                          title="Agendar neste dia"
+                          aria-label="Agendar neste dia"
+                          [disabled]="carregando"
+                          (click)="abrirNovoAgendamento(celula.data!, $event)">
+                          <i class="fas fa-plus"></i>
+                          Agendar
+                        </button>
+                      }
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+        }
+
+      </section>
+
+      <aside class="agenda-painel agenda-painel--detalhe">
+          <header class="agenda-painel__cab">
+            <h2>Detalhes do dia</h2>
+            @if (diaSelecionado) {
+              <span class="agenda-painel__data">
+                {{ diaSelecionado.slice(8, 10) }}/{{ diaSelecionado.slice(5, 7) }}/{{ diaSelecionado.slice(0, 4) }}
+              </span>
+            }
+          </header>
+          <div class="agenda-painel__corpo">
+            @if (!visitadorId || !diaSelecionado) {
+              <p class="agenda-estado">Selecione um dia no calendário.</p>
+            } @else {
+              @if (feriadoSelecionado) {
+                <p class="agenda-detalhe-feriado">{{ feriadoSelecionado }}</p>
+              }
+              @if (listaAgendamentosDia.length > 0) {
+                <h3>Agendamentos</h3>
+                <ul class="agenda-lista__ul">
+                  @for (item of listaAgendamentosDia; track item.id) {
+                    <li class="agenda-lista__item agenda-lista__item--agenda">
+                      <button
+                        type="button"
+                        class="agenda-lista__abrir"
+                        [disabled]="!podeEditar()"
+                        (click)="abrirEditarAgendamento(item)">
+                        <strong>{{ item.prescritorNome }}</strong>
+                        <span class="agenda-lista__meta">{{ rotuloCrm(item.crm, item.uf) || '—' }}</span>
+                        @if (item.hora) {
+                          <span class="agenda-lista__hora">{{ item.hora }}</span>
+                        }
+                        @if (item.observacao) {
+                          <span class="agenda-lista__obs">{{ item.observacao }}</span>
+                        }
+                      </button>
+                      @if (podeExcluir()) {
+                        <button
+                          type="button"
+                          class="btn btn-excluir agenda-lista__excluir"
+                          (click)="pedirExcluir(item)"
+                          aria-label="Excluir agendamento">
+                          <i class="fas fa-trash"></i>
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+
+              @if (listaDia.length > 0) {
+                <h3>Visitas realizadas</h3>
+                <ul class="agenda-lista__ul">
+                  @for (item of listaDia; track item.id) {
+                    <li class="agenda-lista__item agenda-lista__item--visita">
+                      <button
+                        type="button"
+                        class="agenda-lista__abrir"
+                        (click)="abrirVisita(item)">
+                        <strong>{{ item.prescritorNome }}</strong>
+                        <span class="agenda-lista__meta">{{ rotuloCrm(item.crm, item.uf) || '—' }}</span>
+                        <span class="agenda-lista__meta">{{ item.tipoVisitaNome }} · {{ item.status }}</span>
+                        <span class="agenda-lista__hora">{{ formatarDataHora(item.dataHoraInicio) }}</span>
+                      </button>
+                      @if (podeExcluirVisita()) {
+                        <button
+                          type="button"
+                          class="btn btn-excluir agenda-lista__excluir"
+                          (click)="pedirExcluirVisita(item)"
+                          aria-label="Excluir visita">
+                          <i class="fas fa-trash"></i>
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+
+              @if (listaAgendamentosDia.length === 0 && listaDia.length === 0) {
+                <p class="agenda-estado">Nenhum registro neste dia.</p>
+              }
+            }
+          </div>
+      </aside>
+    </div>
+  }
+</div>
+
+@if (formAberto) {
+  <div class="modal-overlay nao-clicavel">
+    <div class="modal-conteudo agenda-modal" (click)="$event.stopPropagation()">
+      <div class="modal-cabecalho">
+        <h3 class="modal-titulo">{{ formEditando ? 'Editar agendamento' : 'Novo agendamento' }}</h3>
+        <button type="button" class="modal-fechar" (click)="fecharForm()" [disabled]="salvando" aria-label="Fechar">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <label class="agenda-campo" for="agenda-form-data">Data</label>
+        <input
+          id="agenda-form-data"
+          type="date"
+          class="form-control"
+          [(ngModel)]="formData"
+          (ngModelChange)="checarDataForm()"
+          [disabled]="salvando" />
+
+        <label class="agenda-campo" for="agenda-form-hora">Hora</label>
+        <input
+          id="agenda-form-hora"
+          type="time"
+          class="form-control"
+          [(ngModel)]="formHora"
+          [disabled]="salvando" />
+
+        <label class="agenda-campo" for="agenda-form-medico">Médico</label>
+        @if (formPrescritorId) {
+          <div class="agenda-medico-sel">
+            <span>{{ formPrescritorNome }}</span>
+            <button type="button" class="btn btn-cancelar" (click)="limparMedico()" [disabled]="salvando">Trocar</button>
+          </div>
+        } @else {
+          <div class="agenda-medico-busca">
+            <select
+              class="form-control"
+              [(ngModel)]="formFiltroPainel"
+              (ngModelChange)="aoBuscarMedico()"
+              [disabled]="salvando">
+              <option value="todos">Todos da unidade</option>
+              <option value="no_painel">No painel</option>
+              <option value="fora_painel">Fora do painel</option>
+            </select>
+            <input
+              id="agenda-form-medico"
+              type="search"
+              class="form-control"
+              placeholder="Nome ou CRM (mín. 2 caracteres)"
+              [(ngModel)]="formBuscaMedico"
+              (ngModelChange)="aoBuscarMedico()"
+              [disabled]="salvando" />
+          </div>
+          @if (buscandoMedicos) {
+            <p class="agenda-estado">Buscando…</p>
+          } @else if (medicos.length > 0) {
+            <ul class="agenda-medico-lista">
+              @for (m of medicos; track m.id) {
+                <li>
+                  <button type="button" (click)="selecionarMedico(m)">
+                    {{ m.nome }} — {{ m.crm }}/{{ m.uf }} · {{ m.unidade }}
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        }
+
+        <label class="agenda-campo" for="agenda-form-obs">Observação</label>
+        <textarea
+          id="agenda-form-obs"
+          class="form-control"
+          rows="3"
+          maxlength="2000"
+          [(ngModel)]="formObs"
+          [disabled]="salvando"></textarea>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn btn-cancelar" (click)="fecharForm()" [disabled]="salvando">Cancelar</button>
+        <button type="button" class="btn btn-editar" (click)="salvarAgendamento()" [disabled]="salvando">
+          {{ salvando ? 'Salvando…' : 'Salvar' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (avisoAberto && avisoData) {
+  <div class="modal-overlay nao-clicavel">
+    <div class="modal-conteudo" (click)="$event.stopPropagation()">
+      <div class="modal-cabecalho">
+        <h3 class="modal-titulo">Confirmar agendamento</h3>
+        <button type="button" class="modal-fechar" (click)="cancelarAvisoData()" [disabled]="salvando" aria-label="Fechar">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <p>{{ avisoData }}</p>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn btn-cancelar" (click)="cancelarAvisoData()" [disabled]="salvando">Cancelar</button>
+        <button type="button" class="btn btn-editar" (click)="confirmarAvisoData()" [disabled]="salvando">
+          {{ salvando ? 'Salvando…' : 'Agendar mesmo assim' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (excluirAlvo) {
+  <div class="modal-overlay nao-clicavel">
+    <div class="modal-conteudo" (click)="$event.stopPropagation()">
+      <div class="modal-cabecalho">
+        <h3 class="modal-titulo">Excluir agendamento</h3>
+        <button type="button" class="modal-fechar" (click)="cancelarExcluir()" [disabled]="excluindo" aria-label="Fechar">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <p>
+          Excluir o agendamento de <strong>{{ excluirAlvo.prescritorNome }}</strong>
+          em {{ excluirAlvo.data.slice(8, 10) }}/{{ excluirAlvo.data.slice(5, 7) }}/{{ excluirAlvo.data.slice(0, 4) }}
+          @if (excluirAlvo.hora) {
+            às {{ excluirAlvo.hora }}
+          }
+          ?
+        </p>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn btn-cancelar" (click)="cancelarExcluir()" [disabled]="excluindo">Cancelar</button>
+        <button type="button" class="btn btn-excluir" (click)="confirmarExcluir()" [disabled]="excluindo">
+          {{ excluindo ? 'Excluindo…' : 'Excluir' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (visitaId) {
+  <div class="modal-overlay nao-clicavel">
+    <div class="modal-conteudo agenda-modal agenda-modal--visita" (click)="$event.stopPropagation()">
+      <div class="modal-cabecalho">
+        <h3 class="modal-titulo">Consulta da visita</h3>
+        <button type="button" class="modal-fechar" (click)="fecharVisita()" aria-label="Fechar">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <div class="modal-corpo">
+        @if (carregandoVisita) {
+          <p class="agenda-estado">Carregando visita…</p>
+        } @else if (visitaDetalhe) {
+          <div class="visita-detalhe__topo">
+            <div class="visita-detalhe__identidade">
+              <h2 class="visita-detalhe__nome">{{ visitaDetalhe.prescritorNome }}</h2>
+              <span
+                class="visita-detalhe__status"
+                [class.visita-detalhe__status--andamento]="visitaDetalhe.status === 'ABERTA'">
+                {{ rotuloStatusVisita(visitaDetalhe.status) }}
+              </span>
+            </div>
+            @if (podeTrocarMedico()) {
+              <button type="button" class="btn btn-editar" (click)="iniciarTrocaMedico()" [disabled]="trocandoMedico || salvandoTroca">
+                Trocar médico
+              </button>
+            }
+          </div>
+
+          @if (trocandoMedico) {
+            <div class="visita-detalhe__troca">
+              <div class="agenda-medico-busca">
+                <select
+                  class="form-control"
+                  [(ngModel)]="filtroTroca"
+                  (ngModelChange)="aoBuscarTroca()"
+                  [disabled]="salvandoTroca">
+                  <option value="todos">Todos da unidade</option>
+                  <option value="no_painel">No painel</option>
+                  <option value="fora_painel">Fora do painel</option>
+                </select>
+                <input
+                  type="search"
+                  class="form-control"
+                  placeholder="Nome ou CRM (mín. 2 caracteres)"
+                  [(ngModel)]="buscaTroca"
+                  (ngModelChange)="aoBuscarTroca()"
+                  [disabled]="salvandoTroca" />
+              </div>
+              @if (buscandoTroca) {
+                <p class="agenda-estado">Buscando…</p>
+              } @else if (medicosTroca.length > 0) {
+                <ul class="agenda-medico-lista">
+                  @for (m of medicosTroca; track m.id) {
+                    <li>
+                      <button type="button" (click)="confirmarTrocaMedico(m)" [disabled]="salvandoTroca">
+                        {{ m.nome }} — {{ m.crm }}/{{ m.uf }} · {{ m.unidade }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+              <button type="button" class="btn btn-cancelar" (click)="cancelarTrocaMedico()" [disabled]="salvandoTroca">
+                Cancelar troca
+              </button>
+            </div>
+          }
+
+          <dl class="visita-detalhe__meta">
+            <div>
+              <dt>CRM</dt>
+              <dd>{{ rotuloCrm(visitaDetalhe.crm, visitaDetalhe.uf) || '—' }}</dd>
+            </div>
+            <div>
+              <dt>Unidade</dt>
+              <dd>{{ visitaDetalhe.unidade || '—' }}</dd>
+            </div>
+            <div>
+              <dt>Tipo</dt>
+              <dd>{{ visitaDetalhe.tipoVisitaNome || '—' }}</dd>
+            </div>
+            <div>
+              <dt>Início</dt>
+              <dd>{{ formatarDataHora(visitaDetalhe.dataHoraInicio) }}</dd>
+            </div>
+            @if (visitaDetalhe.dataHoraFim) {
+              <div>
+                <dt>Fim</dt>
+                <dd>{{ formatarDataHora(visitaDetalhe.dataHoraFim) }}</dd>
+              </div>
+            }
+            <div>
+              <dt>Duração</dt>
+              <dd>{{ duracaoVisita(visitaDetalhe) }}</dd>
+            </div>
+          </dl>
+
+          <section class="visita-detalhe__bloco">
+            <h3>Descrição</h3>
+            <p>{{ visitaDetalhe.descricao?.trim() || '—' }}</p>
+          </section>
+          <section class="visita-detalhe__bloco">
+            <h3>Pendências/Solicitações</h3>
+            <p>{{ visitaDetalhe.pendencia?.trim() || '—' }}</p>
+          </section>
+          <section class="visita-detalhe__bloco">
+            <h3>Material</h3>
+            <p>{{ visitaDetalhe.material?.trim() || '—' }}</p>
+          </section>
+          <section class="visita-detalhe__bloco">
+            <h3>Anexos</h3>
+            @if (midiasVisita.length === 0) {
+              <p>—</p>
+            } @else {
+              <div class="visita-detalhe__midias">
+                @for (midia of midiasVisita; track midia.id) {
+                  @if (midia.tipo === 'imagem') {
+                    <button type="button" class="visita-detalhe__foto" (click)="ampliarFoto(midia)">
+                      <img [src]="midia.url" [alt]="midia.nomeArquivo" />
+                    </button>
+                  } @else {
+                    <div class="visita-detalhe__audio">
+                      <span>{{ midia.nomeArquivo }}</span>
+                      <audio [src]="midia.url" controls></audio>
+                    </div>
+                  }
+                }
+              </div>
+            }
+          </section>
+          <section class="visita-detalhe__bloco">
+            <h3>Localização</h3>
+            <app-visita-mapa
+              [latitude]="visitaDetalhe.latitudeInicio"
+              [longitude]="visitaDetalhe.longitudeInicio"
+              [titulo]="visitaDetalhe.prescritorNome">
+            </app-visita-mapa>
+          </section>
+        }
+      </div>
+      <div class="modal-rodape">
+        @if (visitaDetalhe && podeExcluirVisita()) {
+          <button type="button" class="btn btn-excluir" (click)="pedirExcluirVisita()" [disabled]="excluindoVisita || salvandoTroca">
+            Excluir
+          </button>
+        }
+        <button type="button" class="btn btn-editar" (click)="fecharVisita()">Fechar</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (excluirVisitaAlvo) {
+  <div class="modal-overlay nao-clicavel">
+    <div class="modal-conteudo" (click)="$event.stopPropagation()">
+      <div class="modal-cabecalho">
+        <h3 class="modal-titulo">Excluir visita</h3>
+        <button type="button" class="modal-fechar" (click)="cancelarExcluirVisita()" [disabled]="excluindoVisita" aria-label="Fechar">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <p>Deseja remover a visita de <strong>{{ excluirVisitaAlvo.prescritorNome }}</strong>?</p>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn btn-cancelar" (click)="cancelarExcluirVisita()" [disabled]="excluindoVisita">Cancelar</button>
+        <button type="button" class="btn btn-excluir" (click)="confirmarExcluirVisita()" [disabled]="excluindoVisita">
+          {{ excluindoVisita ? 'Excluindo…' : 'Excluir' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (fotoAmpliada) {
+  <div class="modal-overlay nao-clicavel">
+    <div class="modal-conteudo agenda-modal agenda-modal--foto" (click)="$event.stopPropagation()">
+      <div class="modal-cabecalho">
+        <h3 class="modal-titulo">{{ fotoAmpliada.nomeArquivo }}</h3>
+        <button type="button" class="modal-fechar" (click)="fecharFoto()" aria-label="Fechar">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <img class="visita-detalhe__ampliada" [src]="fotoAmpliada.url" [alt]="fotoAmpliada.nomeArquivo" />
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn btn-editar" (click)="fecharFoto()">Fechar</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (sucesso) {
+  <div class="modal-overlay nao-clicavel">
+    <div class="modal-conteudo" (click)="$event.stopPropagation()">
+      <div class="modal-cabecalho">
+        <h3 class="modal-titulo">Agenda de visitas</h3>
+        <button type="button" class="modal-fechar" (click)="fecharSucesso()" aria-label="Fechar">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <div class="modal-corpo">
+        <p>{{ sucesso }}</p>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn btn-editar" (click)="fecharSucesso()">Fechar</button>
+      </div>
+    </div>
+  </div>
+}

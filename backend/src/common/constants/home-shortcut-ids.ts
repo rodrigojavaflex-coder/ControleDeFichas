@@ -35,6 +35,7 @@ export const HOME_SHORTCUT_IDS = [
   'visitacao-metas',
   'visitacao-comissoes',
   'visitacao-tipos-visita',
+  'visitas-agenda-web',
   'comercial-acompanhamento',
   'comercial-analise',
   'comercial-metas',
