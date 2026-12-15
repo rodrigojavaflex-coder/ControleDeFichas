@@ -10,11 +10,18 @@ export function formatarQuantidadeImagem(valor: number): string {
   return arredondado.toFixed(1);
 }
 
+/** Dosagem do ativo: até 4 casas, sem forçar 1 casa (0,75 não vira 0,8). */
 export function formatarQuantidadeAtivo(valor: number): string {
   if (!Number.isFinite(valor)) {
-    return '0.0';
+    return '0';
   }
-  return valor.toFixed(1);
+  const arredondado = Math.round(valor * 10000) / 10000;
+  if (Math.abs(arredondado - Math.round(arredondado)) < 0.0000001) {
+    return String(Math.round(arredondado));
+  }
+  return arredondado
+    .toFixed(4)
+    .replace(/\.?0+$/, '');
 }
 
 /**
