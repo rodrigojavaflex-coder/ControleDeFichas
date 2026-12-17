@@ -2534,11 +2534,17 @@ export class SincronizacaoService {
 
     if (orcamento && statusErpAprovado) {
       const statusAnterior = orcamento.status;
-      if (
-        statusAnterior === OrcamentoStatus.REJEITADO ||
-        statusAnterior === OrcamentoStatus.CONVERTIDO
-      ) {
+      if (statusAnterior === OrcamentoStatus.CONVERTIDO) {
+        // Já convertido: permanece CONVERTIDO mesmo se dataOrcamento = hoje.
         status = OrcamentoStatus.CONVERTIDO;
+      } else if (statusAnterior === OrcamentoStatus.REJEITADO) {
+        // RN-ORC-004: só converte se dataOrcamento for pelo menos 1 dia anterior a hoje (SP).
+        const dataOrcamentoIso = normalizarDataIso(orcamento.dataOrcamento);
+        const hojeSp = this.dataIsoHojeBrasilia();
+        if (dataOrcamentoIso && dataOrcamentoIso < hojeSp) {
+          status = OrcamentoStatus.CONVERTIDO;
+        }
+        // Senão permanece APROVADO (rejeição no mesmo dia → aprovação no ERP).
       }
     }
 

@@ -1,6 +1,9 @@
 export enum OrcamentoStatus {
   APROVADO = 'APROVADO',
-  /** Já foi REJEITADO no sistema e o ERP voltou a aprovar (QTAPROV > 0). */
+  /**
+   * Já foi REJEITADO (dataOrcamento anterior a hoje SP) e o ERP voltou a aprovar,
+   * ou já era CONVERTIDO e permanece aprovado no ERP.
+   */
   CONVERTIDO = 'CONVERTIDO',
   REJEITADO = 'REJEITADO',
 }

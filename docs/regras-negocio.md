@@ -232,9 +232,13 @@
 
 ### RN-ORC-004 — Sincronização, motivo de rejeição e status Convertido
 
-- O ERP só envia **`APROVADO` | `REJEITADO`** (`QTAPROV`). O status local **`CONVERTIDO`** é derivado na sync: registro que já era **`REJEITADO`** ou **`CONVERTIDO`** no PostgreSQL e o ERP manda aprovado → grava **`CONVERTIDO`**. Quem já era **`APROVADO`** e permanece aprovado no ERP continua **`APROVADO`**. Sem backfill: só a partir da implantação da regra.
+- O ERP só envia **`APROVADO` | `REJEITADO`** (`QTAPROV`). O status local **`CONVERTIDO`** é derivado na sync:
+  - Já era **`CONVERTIDO`** e o ERP manda aprovado → permanece **`CONVERTIDO`** (mesmo se `dataOrcamento` = hoje).
+  - Já era **`REJEITADO`** e o ERP manda aprovado → **`CONVERTIDO`** somente se **`dataOrcamento` for menor que a data de hoje** (America/Sao_Paulo), ou seja, pelo menos **1 dia** anterior. Se `dataOrcamento` for **hoje**, grava **`APROVADO`** (flip no mesmo dia não conta como convertido).
+  - Já era **`APROVADO`** e permanece aprovado no ERP → **`APROVADO`**.
+  - Sem backfill: só a partir da implantação / desta regra de data.
 - Ida e volta: **`CONVERTIDO` → `REJEITADO` → aprovado no ERP** → permanece **`CONVERTIDO`**.
-- Na sincronização incremental (`processarOrcamento`), o upsert **preserva** `motivoRejeicaoId` e `observacaoRejeicao` em **`REJEITADO`** e **`CONVERTIDO`** (histórico da conversão; **não** limpar ao converter).
+- Na sincronização incremental (`processarOrcamento`), o upsert **preserva** `motivoRejeicaoId` e `observacaoRejeicao` em **`REJEITADO`** e **`CONVERTIDO`** (histórico da conversão; **não** limpar ao converter). No caminho que vira **`APROVADO`**, limpa motivo/obs.
 - **Princípios ativos:** `orcamentos.principiosAtivos` (texto, nulo). O agente agrega, por fórmula (`cdfil + nrorc + serieo`), os componentes `FC15110` com **`TPCMP = 'C'`** (domínio do ERP; `'A'` não existe nessa tabela), nome preferencial `FC15110.DESCR` com fallback `FC03000` (`descr` / `descrprd`), em subquery escalar no `SELECT` (`LIST DISTINCT`, separados por vírgula, até 4000 caracteres). Match de série por **`TRIM` textual** (há `SERIEO` letra; `CAST … INTEGER` gera -413 e aborta a sync). `FROM`, `JOIN` e `WHERE` da fórmula não mudam — uma linha de `FC15100` continua um orçamento. Vale para a sync geral, o botão **Atualizar orçamentos** e a busca por período (`POST /sincronizacao/orcamentos/importar`). Orçamento já gravado só recebe o texto quando entrar de novo num desses fluxos.
 - **Rejeição / “exclusão de fórmula” no orçamento (FC15100 permanece):** o ERP atualiza **`QTAPROV = 0`** (status **REJEITADO**) e **`dtmodificacao`**. A sync incremental já reflete isso no PostgreSQL. Validado (ex.: req. **97875**, fórmula **9**, filial **2**).
 - **Exclusão física do orçamento no ERP:** ver **RN-ORC-008** (purge via `FC01M20` / módulo **ORCAMENTO**).
